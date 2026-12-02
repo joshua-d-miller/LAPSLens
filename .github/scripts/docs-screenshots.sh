@@ -57,22 +57,35 @@ type_into() {
     end tell"
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
-# press <title>: presses the button or toggle with that title. AXPress, not
-# click: a SwiftUI toggle styled as a button ignores a synthesized click.
+# press <label>: presses the control with that label, whatever role SwiftUI
+# gave it (a button-styled toggle isn't always AXCheckBox). AXPress, not click.
 press() {
     local found
     found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
         repeat with e in (get entire contents of window 1)
             try
-                if (role of e is in {\"AXButton\", \"AXCheckBox\"}) and (title of e is \"$1\" or description of e is \"$1\") then
-                    perform action \"AXPress\" of e
-                    return \"yes\"
+                if role of e is not \"AXStaticText\" then
+                    set t to \"\"
+                    try
+                        set t to (title of e as text)
+                    end try
+                    set d to \"\"
+                    try
+                        set d to (description of e as text)
+                    end try
+                    if t is \"$1\" or d is \"$1\" then
+                        perform action \"AXPress\" of e
+                        return \"yes\"
+                    end if
                 end if
             end try
         end repeat
         return \"no\"
-    end tell")
-    [ "$found" = "yes" ] || echo "::warning::no control titled '$1'"
+    end tell" 2>&1)
+    if [ "$found" != "yes" ]; then
+        echo "::warning::no control labelled '$1' ($found); controls in the window:"
+        ax_dump | grep -v '^AXStaticText' | sed 's/^/    /' | head -40
+    fi
 }
 close_window() { ui 'tell application "System Events" to keystroke "w" using command down'; sleep 1; }
 
