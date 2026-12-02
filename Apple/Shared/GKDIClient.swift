@@ -257,9 +257,9 @@ final class GSSContext: @unchecked Sendable {
                                                 UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
     private typealias UnwrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, UnsafeMutablePointer<Int32>?,
                                                   UnsafeMutablePointer<gss_qop_t>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
-    nonisolated(unsafe) private static let wrapIOV: WrapIOV? = symbol("gss_wrap_iov")
-    nonisolated(unsafe) private static let wrapIOVLength: WrapIOV? = symbol("gss_wrap_iov_length")
-    nonisolated(unsafe) private static let unwrapIOV: UnwrapIOV? = symbol("gss_unwrap_iov")
+    private static let wrapIOV: WrapIOV? = symbol("gss_wrap_iov")
+    private static let wrapIOVLength: WrapIOV? = symbol("gss_wrap_iov_length")
+    private static let unwrapIOV: UnwrapIOV? = symbol("gss_unwrap_iov")
 
     private static func symbol<T>(_ name: String) -> T? {
         guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil } // RTLD_DEFAULT

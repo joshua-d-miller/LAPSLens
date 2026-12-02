@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Installs the pkg and checks what an admin deploying it would care
@@ -23,6 +23,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Checks GSS.framework exports the IOV calls
+                        claude    used to seal RPC for encrypted Windows LAPS.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -85,6 +87,27 @@ if [ "$SIGNED" = "true" ]; then
     fi
 else
     echo "::notice::unsigned test build: Developer ID, notarization and Gatekeeper checks skipped"
+fi
+
+# ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: #
+### ------------------------- ###
+### | Kerberos sealing (GSS) | ###
+### ------------------------- ###
+### Encrypted Windows LAPS seals RPC with GSS IOV calls that the SDK       ###
+### headers don't declare; the app finds them at run time. Check they      ###
+### exist on this macOS.                                                   ###
+cat > /tmp/gssiov.swift <<'SWIFT'
+import Darwin
+_ = dlopen("/System/Library/Frameworks/GSS.framework/GSS", RTLD_NOW)
+let missing = ["gss_wrap_iov", "gss_unwrap_iov", "gss_wrap_iov_length"].filter { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) == nil }
+print(missing.joined(separator: " "))
+SWIFT
+if swiftc -O /tmp/gssiov.swift -o /tmp/gssiov 2>/dev/null; then
+    missing=$(/tmp/gssiov)
+    [ -z "$missing" ] && pass "GSS.framework exports gss_wrap_iov, gss_unwrap_iov, gss_wrap_iov_length" \
+        || fail "GSS.framework is missing: $missing (encrypted Windows LAPS can't seal RPC)"
+else
+    echo "::notice::no Swift compiler on this runner; GSS IOV check skipped"
 fi
 
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: #
