@@ -196,11 +196,17 @@ enum EntraCredentialDecoder {
             throw LAPSDecodeError.empty
         }
         let (newest, date) = best
-        // Graph documents UTF-8; NULs between characters mean UTF-16LE instead.
-        guard let bytes = Data(base64Encoded: newest.passwordBase64),
-              let utf8 = String(data: bytes, encoding: .utf8),
-              let password = utf8.contains("\0") ? String(data: bytes, encoding: .utf16LittleEndian) : utf8 else {
-            throw LAPSDecodeError.malformed(.entraDeviceLocalCredential, reason: "passwordBase64 is not valid base64 UTF-8.")
+        // Graph names no character encoding: Windows LAPS backs up UTF-16LE, other
+        // Intune paths UTF-8. A password never holds NUL, so UTF-8 that fails or
+        // has NULs (UTF-16LE's high bytes) is read as UTF-16LE.
+        guard let bytes = Data(base64Encoded: newest.passwordBase64) else {
+            throw LAPSDecodeError.malformed(.entraDeviceLocalCredential, reason: "passwordBase64 is not valid base64.")
+        }
+        let utf8 = String(data: bytes, encoding: .utf8)
+        guard let password = utf8.flatMap({ $0.contains("\0") ? nil : $0 })
+                ?? (bytes.count.isMultiple(of: 2) ? String(data: bytes, encoding: .utf16LittleEndian) : nil),
+              !password.contains("\0") else {
+            throw LAPSDecodeError.malformed(.entraDeviceLocalCredential, reason: "passwordBase64 is neither UTF-8 nor UTF-16LE text.")
         }
         guard !password.isEmpty else { throw LAPSDecodeError.empty }
         return LAPSCredential(password: password,

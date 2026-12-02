@@ -128,29 +128,34 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
         // TLS uses the system trust store, so the org's AD certificate authority must be trusted (usually by profile).
         let parameters = NWParameters(tls: tls ? NWProtocolTLS.Options() : nil, tcp: tcp)
         let rpc = RPCConnection(NWConnection(host: .init(host), port: .init(rawValue: port)!, using: parameters))
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            nonisolated(unsafe) var resumed = false // only touched on rpc.queue
-            rpc.connection.stateUpdateHandler = { state in
-                guard !resumed else { return }
-                switch state {
-                case .ready:
-                    resumed = true
-                    continuation.resume()
-                case .failed(let error), .waiting(let error):
-                    resumed = true
-                    continuation.resume(throwing: ClientError("Can't reach \(host) on port \(port): \(error.localizedDescription)"))
-                case .cancelled:
-                    resumed = true
-                    continuation.resume(throwing: ClientError("Timed out reaching \(host) on port \(port)."))
-                default:
-                    break
+        // A cancelled lookup closes the socket, which ends every wait below at once.
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                nonisolated(unsafe) var resumed = false // only touched on rpc.queue
+                rpc.connection.stateUpdateHandler = { state in
+                    guard !resumed else { return }
+                    switch state {
+                    case .ready:
+                        resumed = true
+                        continuation.resume()
+                    case .failed(let error), .waiting(let error):
+                        resumed = true
+                        continuation.resume(throwing: ClientError("Can't reach \(host) on port \(port): \(error.localizedDescription)"))
+                    case .cancelled:
+                        resumed = true
+                        continuation.resume(throwing: ClientError("Timed out reaching \(host) on port \(port)."))
+                    default:
+                        break
+                    }
                 }
+                rpc.connection.start(queue: rpc.queue)
+                // A lookup is a few round trips: a DC that accepts TCP but never answers
+                // must not hang it. Cancelling fails any pending receive.
+                rpc.queue.asyncAfter(deadline: .now() + lifetime) { [weak rpc] in rpc?.close() }
+                // Cancelled before start: onCancel already ran on an unstarted connection.
+                if Task.isCancelled { rpc.close() }
             }
-            rpc.connection.start(queue: rpc.queue)
-            // A lookup is a few round trips: a DC that accepts TCP but never answers
-            // must not hang it. Cancelling fails any pending receive.
-            rpc.queue.asyncAfter(deadline: .now() + lifetime) { [weak rpc] in rpc?.close() }
-        }
+        } onCancel: { rpc.close() }
         return rpc
     }
 
@@ -159,11 +164,14 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
 
     /// Sends `bytes` and waits until the system has taken them.
     func send(_ bytes: [UInt8]) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            connection.send(content: Data(bytes), completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-            })
-        }
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                connection.send(content: Data(bytes), completion: .contentProcessed { error in
+                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                })
+            }
+        } onCancel: { close() }
     }
 
     /// Sends a PDU and returns the reply PDU (single fragment).
@@ -181,17 +189,20 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
     /// Exactly `count` bytes, or an error if the peer closes first.
     func receive(_ count: Int) async throws -> [UInt8] {
         guard count > 0 else { return [] }
-        return try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let data, data.count == count {
-                    continuation.resume(returning: [UInt8](data))
-                } else {
-                    continuation.resume(throwing: ClientError("The domain controller closed the connection."))
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if let data, data.count == count {
+                        continuation.resume(returning: [UInt8](data))
+                    } else {
+                        continuation.resume(throwing: ClientError("The domain controller closed the connection."))
+                    }
                 }
             }
-        }
+        } onCancel: { close() }
     }
 }
 

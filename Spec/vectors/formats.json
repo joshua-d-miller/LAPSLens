@@ -92,6 +92,33 @@
       }
     },
     {
+      "name": "entra-utf16le-graph-example",
+      "input": "{\"accountName\": \"admin\", \"passwordBase64\": \"UQBRAEAAZAA4AGYAOABnAFkA\"}",
+      "expect": {
+        "format": "entraDeviceLocalCredential",
+        "password": "QQ@d8f8gY",
+        "account": "admin"
+      }
+    },
+    {
+      "name": "entra-utf16le-non-ascii",
+      "input": "{\"accountName\": \"admin\", \"passwordBase64\": \"UADkAC0A3wCsIDEA\"}",
+      "expect": {
+        "format": "entraDeviceLocalCredential",
+        "password": "Pä-ß€1",
+        "account": "admin"
+      }
+    },
+    {
+      "name": "entra-utf8-non-ascii",
+      "input": "{\"accountName\": \"admin\", \"passwordBase64\": \"UMOkLcOf4oKsMQ==\"}",
+      "expect": {
+        "format": "entraDeviceLocalCredential",
+        "password": "Pä-ß€1",
+        "account": "admin"
+      }
+    },
+    {
       "name": "entra-bad-base64",
       "input": "{\"credentials\":[{\"accountName\":\"admin\",\"passwordBase64\":\"***\"}]}",
       "expectError": "malformed"

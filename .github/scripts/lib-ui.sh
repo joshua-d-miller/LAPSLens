@@ -32,7 +32,8 @@ as_gui() { launchctl asuser "$GUI_UID" sudo -u "$GUI_USER" "$@"; }
 
 # Helper tools in a fresh directory nobody else can write to (the signed-in
 # user only needs to run them).
-TOOLS=$(mktemp -d /tmp/lapslens-ui.XXXXXX) # not $TMPDIR: root's is closed to the user
+TOOLS=$(mktemp -d /tmp/lapslens-ui.XXXXXX) || { echo "::error::could not create the helper directory"; exit 1; } # not $TMPDIR: root's is closed to the user
+trap 'rm -rf "$TOOLS"' EXIT
 chmod 755 "$TOOLS"
 
 # Window ids, owners and sharing state (no Screen Recording permission needed).
