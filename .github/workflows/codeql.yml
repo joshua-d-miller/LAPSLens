@@ -57,6 +57,14 @@ jobs:
         with:
           persist-credentials: false # the build never needs the token
 
+      # Before CodeQL starts tracing: Homebrew refuses to run under the
+      # tracer (it sees Rosetta), and the project file isn't code to scan.
+      - name: Generate the Xcode project
+        if: matrix.language == 'swift'
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --spec Apple/project.yml
+
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
@@ -71,8 +79,6 @@ jobs:
         # Every compiler call is watched by CodeQL, which makes it slow, so
         # this builds Apple silicon only (the code is the same on Intel).
         run: |
-          brew install xcodegen >/dev/null
-          xcodegen generate --spec Apple/project.yml
           xcodebuild build \
             -project Apple/LAPSLens.xcodeproj -scheme LAPSLens \
             -configuration Release -destination 'generic/platform=macOS' \
