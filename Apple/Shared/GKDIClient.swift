@@ -234,6 +234,7 @@ final class GSSContext: @unchecked Sendable {
     /// Encrypts `data` (gss_wrap, DCE style) and splits the token: signature first, then
     /// ciphertext the same length as `data`, as Windows RPC lays out packet privacy.
     func seal(_ data: [UInt8]) throws -> (signature: [UInt8], data: [UInt8]) {
+        guard let context else { throw ClientError("Kerberos sign-in to the domain controller didn't finish.") }
         var minor: OM_uint32 = 0
         var encrypted: Int32 = 0
         var output = gss_buffer_desc(length: 0, value: nil)
@@ -253,6 +254,7 @@ final class GSSContext: @unchecked Sendable {
 
     /// Verifies and decrypts a reply; refuses one that wasn't encrypted.
     func unseal(signature: [UInt8], data: [UInt8]) throws -> [UInt8] {
+        guard let context else { throw ClientError("Kerberos sign-in to the domain controller didn't finish.") }
         var minor: OM_uint32 = 0
         var encrypted: Int32 = 0
         var qop: gss_qop_t = 0
