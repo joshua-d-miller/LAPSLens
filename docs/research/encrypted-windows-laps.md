@@ -2,7 +2,7 @@
 
 *Nov 24, 2026. Status: recommendation, not built yet.*
 
-Windows LAPS can store the password encrypted in AD (`msLAPS-EncryptedPassword`). Penn State does, and Microsoft recommends it. The earlier design said this needed a domain-joined Windows machine. **That's wrong:** decryption uses documented protocols, and three open-source projects already do it outside Windows. This note covers how it works, which approach fits LAPSLens, and what's still unknown.
+Windows LAPS can store the password encrypted in AD (`msLAPS-EncryptedPassword`). Many organizations do (a large university we spoke with does), and Microsoft recommends it. The earlier design said this needed a domain-joined Windows machine. **That's wrong:** decryption uses documented protocols, and three open-source projects already do it outside Windows. This note covers how it works, which approach fits LAPSLens, and what's still unknown.
 
 ## How it works
 

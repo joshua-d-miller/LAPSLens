@@ -15,8 +15,17 @@ let package = Package(
     products: [
         .library(name: "LAPSCore", targets: ["LAPSCore"])
     ],
+    dependencies: [
+        // CryptoKit's API on every platform (CryptoKit itself on Apple).
+        .package(url: "https://github.com/apple/swift-crypto.git", "3.3.0"..<"5.0.0"),
+        // FFC Diffie-Hellman for encrypted Windows LAPS (no modexp in CryptoKit).
+        .package(url: "https://github.com/attaswift/BigInt.git", from: "5.3.0")
+    ],
     targets: [
-        .target(name: "LAPSCore"),
+        .target(name: "LAPSCore", dependencies: [
+            .product(name: "Crypto", package: "swift-crypto"),
+            .product(name: "BigInt", package: "BigInt")
+        ]),
         .testTarget(name: "LAPSCoreTests", dependencies: ["LAPSCore"])
     ],
     swiftLanguageModes: [.v6]

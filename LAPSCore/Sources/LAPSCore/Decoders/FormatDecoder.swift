@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-24
+ Updated:   2026-12-02
 
  Purpose:
      Detects and decodes a raw LAPS value: plaintext, Windows LAPS JSON, Entra
@@ -16,6 +16,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Detects msLAPS-EncryptedPassword (binary or
+                        claude    base64) by its header + CMS, before escrow.
  3.0.0     2026-11-24   joshua    Encrypted Windows LAPS: "not supported yet"
                         claude    (decryption is planned), not "Windows only".
  3.0.0     2026-11-23   joshua    New file.
@@ -43,7 +45,7 @@ public enum FormatDecoder {
             return try EntraCredentialDecoder.decode(raw)
         case .windowsLAPSEncrypted:
             throw LAPSDecodeError.unsupported(.windowsLAPSEncrypted, reason:
-                "This Windows LAPS password is encrypted. Decrypting it needs a domain controller, which LAPSLens doesn't support yet (planned). Read it with Windows LAPS tools for now.")
+                "This Windows LAPS password is encrypted. LAPSLens decrypts it by asking your domain controller for the key, as you; that arrives with the Active Directory source. Read it with Windows LAPS tools for now.")
         case .macOSLAPSEscrow:
             throw LAPSDecodeError.unsupported(.macOSLAPSEscrow, reason:
                 "macOSLAPS escrow decryption arrives with the macOSLAPS 4.0 escrow format. Use Decrypt escrow in macOSLAPS.app for now.")
@@ -60,6 +62,7 @@ public enum FormatDecoder {
     public static func detect(_ raw: Data) -> LAPSFormat {
         guard let text = String(data: raw, encoding: .utf8) else {
             // Binary attribute values: an AD encrypted blob or raw DER CMS.
+            if CMSDetector.isEncryptedWindowsLAPS(raw) { return .windowsLAPSEncrypted }
             return CMSDetector.isEnvelopedData(raw) ? .macOSLAPSEscrow : .windowsLAPSEncrypted
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -71,6 +74,11 @@ public enum FormatDecoder {
             if object["credentials"] is [Any] || object["passwordBase64"] is String {
                 return .entraDeviceLocalCredential
             }
+        }
+        // msLAPS-EncryptedPassword pasted as base64 (16-byte header, then CMS).
+        if trimmed.count >= 64, let bytes = Data(base64Encoded: trimmed, options: .ignoreUnknownCharacters),
+           CMSDetector.isEncryptedWindowsLAPS(bytes) {
+            return .windowsLAPSEncrypted
         }
         if CMSDetector.looksLikeCMS(trimmed) {
             return .macOSLAPSEscrow
@@ -201,6 +209,11 @@ enum CMSDetector {
         guard text.count >= 64, text.hasPrefix("MI"),
               let der = Data(base64Encoded: text, options: .ignoreUnknownCharacters) else { return false }
         return isEnvelopedData(der)
+    }
+
+    /// msLAPS-EncryptedPassword: a 16-byte header, then CMS EnvelopedData.
+    static func isEncryptedWindowsLAPS(_ bytes: Data) -> Bool {
+        bytes.count > 16 && isEnvelopedData(bytes.dropFirst(16))
     }
 
     static func isEnvelopedData(_ der: Data) -> Bool {
