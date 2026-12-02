@@ -43,9 +43,9 @@ public enum DCERPC {
 
     /// Presentation contexts as Windows clients send them (NDR64; feature negotiation for GKDI).
     public static func contexts(for interface: Syntax) -> [(id: UInt16, abstract: Syntax, transfer: Syntax)] {
-        interface.uuid == isdKey.uuid
-            ? [(0, interface, ndr64), (1, interface, bindTimeFeatures)]
-            : [(0, interface, ndr64)]
+        var list: [(id: UInt16, abstract: Syntax, transfer: Syntax)] = [(0, interface, ndr64)]
+        if interface.uuid == isdKey.uuid { list.append((1, interface, bindTimeFeatures)) }
+        return list
     }
 
     enum PacketType: UInt8 {
