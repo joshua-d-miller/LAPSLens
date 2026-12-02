@@ -257,8 +257,10 @@ final class GSSContext: @unchecked Sendable {
         return iov
     }
 
-    // GSS.framework (Heimdal) implements the IOV calls DCE RPC sealing needs,
-    // but the macOS SDK headers don't declare them, so look them up at run time.
+    // GSS.framework (Heimdal) implements the IOV calls DCE RPC sealing needs, but the
+    // SDK doesn't declare them; macOS 15-27 export them only as __ApplePrivate_* (seen
+    // with dyld_info in CI). shortcut: private symbols are fine for the Developer ID
+    // build; an App Store build needs our own RFC 4121 sealing instead.
     private typealias WrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, Int32, gss_qop_t,
                                                 UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
     private typealias UnwrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, UnsafeMutablePointer<Int32>?,
@@ -268,7 +270,8 @@ final class GSSContext: @unchecked Sendable {
     private static let unwrapIOV: UnwrapIOV? = symbol("gss_unwrap_iov")
 
     private static func symbol<T>(_ name: String) -> T? {
-        guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil } // RTLD_DEFAULT
+        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let address = dlsym(any, name) ?? dlsym(any, "__ApplePrivate_" + name) else { return nil }
         return unsafeBitCast(address, to: T.self)
     }
 

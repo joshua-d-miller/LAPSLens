@@ -23,8 +23,9 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
- 3.0.0     2026-12-02   joshua    Checks GSS.framework exports the IOV calls
-                        claude    used to seal RPC for encrypted Windows LAPS.
+ 3.0.0     2026-12-02   joshua    Checks GSS.framework provides the IOV calls
+                        claude    (public or __ApplePrivate_) that seal RPC
+                                  for encrypted Windows LAPS.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -100,19 +101,15 @@ cat > /tmp/gssiov.swift <<'SWIFT'
 import Darwin
 _ = dlopen("/System/Library/Frameworks/GSS.framework/GSS", RTLD_NOW)
 let names: [String] = ["gss_wrap_iov", "gss_unwrap_iov", "gss_wrap_iov_length"]
-let missing = names.filter { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) == nil }
+let any = UnsafeMutableRawPointer(bitPattern: -2)
+let missing = names.filter { dlsym(any, $0) == nil && dlsym(any, "__ApplePrivate_" + $0) == nil }
 print(missing.joined(separator: " "))
 SWIFT
 if xcrun swiftc -O /tmp/gssiov.swift -o /tmp/gssiov > /tmp/gssiov.log 2>&1; then
     missing=$(/tmp/gssiov)
-    # Known: macOS 15-27 don't export these (2026-12-02). A warning, not a failure,
-    # until the RFC 4121 fallback lands; the export list below picks that path.
-    [ -z "$missing" ] && pass "GSS.framework exports gss_wrap_iov, gss_unwrap_iov, gss_wrap_iov_length" \
-        || echo "::warning::GSS.framework doesn't export: $missing (encrypted Windows LAPS needs another sealing path)"
-    echo "GSS.framework exports that matter for sealing:"
-    xcrun dyld_info -exports /System/Library/Frameworks/GSS.framework/GSS 2>/dev/null \
-        | grep -iE "iov|lucid|inquire_sec_context|export_sec_context|session_key|wrap|krb5" | sed 's/^/    /' | head -40 \
-        || echo "    (dyld_info unavailable)"
+    # macOS 15-27 export these only as __ApplePrivate_* (the app looks up both names).
+    [ -z "$missing" ] && pass "GSS.framework provides gss_wrap_iov, gss_unwrap_iov, gss_wrap_iov_length (public or __ApplePrivate_)" \
+        || fail "GSS.framework is missing: $missing (encrypted Windows LAPS can't seal RPC)"
 else
     fail "couldn't compile the GSS IOV check:"; sed 's/^/    /' /tmp/gssiov.log | tail -15
 fi
