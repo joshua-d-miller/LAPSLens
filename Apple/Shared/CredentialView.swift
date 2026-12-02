@@ -64,6 +64,7 @@ struct CredentialView: View {
                 Spacer()
                 Toggle("Phonetic", isOn: $showPhonetic)
                     .toggleStyle(.button)
+                    .accessibilityLabel("Phonetic") // a button-styled toggle exposes no name otherwise
                     .disabled(!isRevealed)
                 Button {
                     isRevealed.toggle()
