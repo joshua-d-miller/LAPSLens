@@ -57,35 +57,23 @@ type_into() {
     end tell"
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
-# press <label>: presses the control whose AXTitle or AXDescription is <label>
-# (System Events' "description" is the role description). AXPress, not click.
-press() {
+# press_only <role>: presses the window's one control with that role. SwiftUI
+# exposes the button-styled Phonetic toggle as an unnamed AXCheckBox (no
+# AXTitle or AXDescription), so it's found by role, and only if it's unique.
+press_only() {
     local found
     found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
+        set matches to {}
         repeat with e in (get entire contents of window 1)
             try
-                if role of e is not \"AXStaticText\" then
-                    set t to \"\"
-                    try
-                        set t to (value of attribute \"AXTitle\" of e as text)
-                    end try
-                    set d to \"\"
-                    try
-                        set d to (value of attribute \"AXDescription\" of e as text)
-                    end try
-                    if t is \"$1\" or d is \"$1\" then
-                        perform action \"AXPress\" of e
-                        return \"yes\"
-                    end if
-                end if
+                if role of e is \"$1\" then set end of matches to e
             end try
         end repeat
-        return \"no\"
+        if (count of matches) is not 1 then return (count of matches) as text
+        perform action \"AXPress\" of item 1 of matches
+        return \"yes\"
     end tell" 2>&1)
-    if [ "$found" != "yes" ]; then
-        fail "no control labelled '$1' ($found); controls in the window:"
-        ax_dump | grep -v '^AXStaticText' | sed 's/^/    /' | head -40
-    fi
+    [ "$found" = "yes" ] || fail "expected one $1 in the window, found: $found"
 }
 close_window() { ui 'tell application "System Events" to keystroke "w" using command down'; sleep 1; }
 
@@ -117,7 +105,7 @@ paste_and_read '{"n":"Administrator","t":"1dc7a3e5c4b2f00","p":"Kp7#vQ2m-Xw9$Ld4
 wait_for 10 ax_has "Windows LAPS (JSON)" || fail "value not decoded"
 sleep 1
 shot_window paste-result
-press "Phonetic"
+press_only AXCheckBox  # the Phonetic toggle
 wait_for 10 ax_has "KILO · papa" || fail "phonetic spelling not shown"
 sleep 1
 shot_window paste-phonetic
