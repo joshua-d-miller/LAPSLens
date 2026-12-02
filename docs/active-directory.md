@@ -42,7 +42,7 @@ Without read access, the lookup finds the computer but says *"no LAPS password y
 | TCP 636 | LDAPS, every lookup |
 | TCP 135 and the dynamic RPC range (49152–65535 by default) | Only for encrypted Windows LAPS |
 
-On VPN, check that both reach the DC you've chosen.
+Encrypted Windows LAPS also needs Kerberos (TCP and UDP 88) to a KDC, usually any DC, to get a ticket for the chosen DC. On VPN, check that these reach the DCs.
 
 ## Not in 3.0 yet
 

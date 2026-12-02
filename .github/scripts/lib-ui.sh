@@ -62,9 +62,15 @@ chmod 755 $TOOLS/wininfo $TOOLS/pbtypes
 
 shot() { as_gui screencapture -x "$OUT/$1.png"; [ -s "$OUT/$1.png" ] && echo "captured $1" || echo "::warning::no image for $1"; }
 ui() { as_gui osascript -e "$1" 2>&1 | sed 's/^/  osascript: /'; }
+# wait_for <seconds> <command…>: true once the command succeeds within that
+# many seconds of wall time (not attempts: a slow probe mustn't stretch it).
 wait_for() {
-    local limit=$(( $1 * 2 )) i=0; shift
-    until "$@" >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -ge "$limit" ] && return 1; sleep 0.5; done
+    local deadline=$((SECONDS + $1)); shift
+    until "$@" >/dev/null 2>&1; do
+        [ "$SECONDS" -ge "$deadline" ] && return 1
+        sleep 0.5
+    done
+    [ "$SECONDS" -le "$deadline" ]
 }
 app_pid() { pgrep -u "$GUI_UID" -f "^$BIN" | head -1; }
 window_line() { as_gui $TOOLS/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print; exit}'; }

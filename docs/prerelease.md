@@ -13,7 +13,7 @@ Post in **#laps** on [MacAdmins Slack](https://macadmins.org) or open a [GitHub 
 3. **Permissions:** an account without read access should get *"no LAPS password you can read"*, never an error that reveals more.
 4. **Pasted values** from the Entra admin center, Graph Explorer or your MDM console.
 5. **Settings from a configuration profile** (Jamf Pro schema or iMazing Profile Editor manifest), including a locked domain controller.
-6. **VoiceOver,** the phonetic spelling over the phone, and screen sharing during a support session (the window should stay hidden).
+6. **VoiceOver,** the phonetic spelling over the phone, and screen sharing during a support session (the window should stay hidden; tell us which tools still show it).
 
 ## Tested on every build
 

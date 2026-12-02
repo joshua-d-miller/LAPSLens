@@ -83,7 +83,7 @@ press() {
         return \"no\"
     end tell" 2>&1)
     if [ "$found" != "yes" ]; then
-        echo "::warning::no control labelled '$1' ($found); controls in the window:"
+        fail "no control labelled '$1' ($found); controls in the window:"
         ax_dump | grep -v '^AXStaticText' | sed 's/^/    /' | head -40
     fi
 }
@@ -100,7 +100,7 @@ as_gui defaults write "$BUNDLE_ID" DomainController "dc01.corp.example.com"
 as_gui open -a "$APP"
 wait_for 20 has_window || { fail "no window"; exit 1; }
 ui "tell application id \"$BUNDLE_ID\" to activate"
-wait_for 10 ax_has "Look up a computer" || echo "::warning::search window missing"
+wait_for 10 ax_has "Look up a computer" || fail "search window missing"
 type_into 1 "LT-04821"
 type_into 4 "example-password"
 type_into 1 ""   # focus back on the computer name, as before Look Up
@@ -112,13 +112,13 @@ shot_window search
 ### | Decode Pasted Value | ###
 ### --------------------- ###
 ui 'tell application "System Events" to keystroke "v" using {command down, shift down}'
-wait_for 10 ax_has "Paste a LAPS value" || echo "::warning::paste window didn't open"
+wait_for 10 ax_has "Paste a LAPS value" || fail "paste window didn't open"
 paste_and_read '{"n":"Administrator","t":"1dc7a3e5c4b2f00","p":"Kp7#vQ2m-Xw9$Ld4"}'
-wait_for 10 ax_has "Windows LAPS (JSON)" || echo "::warning::value not decoded"
+wait_for 10 ax_has "Windows LAPS (JSON)" || fail "value not decoded"
 sleep 1
 shot_window paste-result
 press "Phonetic"
-wait_for 10 ax_has "KILO · papa" || echo "::warning::phonetic spelling not shown"
+wait_for 10 ax_has "KILO · papa" || fail "phonetic spelling not shown"
 sleep 1
 shot_window paste-phonetic
 
@@ -132,7 +132,7 @@ print(base64.b64encode(header + blob).decode())
 PY
 )
 paste_and_read "$ENCRYPTED"
-wait_for 10 ax_has "Uses your Kerberos ticket" || echo "::warning::encrypted value not recognised"
+wait_for 10 ax_has "Uses your Kerberos ticket" || fail "encrypted value not recognised"
 sleep 1
 shot_window paste-encrypted
 close_window
@@ -143,7 +143,7 @@ close_window
 ### ------------ ###
 ui "tell application id \"$BUNDLE_ID\" to activate"
 ui 'tell application "System Events" to keystroke "," using command down'
-wait_for 10 ax_has "Clear clipboard after:" || echo "::warning::Settings didn't open"
+wait_for 10 ax_has "Clear clipboard after:" || fail "Settings didn't open"
 sleep 1
 shot_window settings
 

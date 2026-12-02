@@ -26,7 +26,7 @@ The key request is signed in with Kerberos and encrypted end to end (RPC packet 
 |---|---|
 | **A Kerberos ticket** | For an account in the decryptors group. Check with `klist` in Terminal. A Mac bound to AD, or with the Kerberos SSO extension, usually has one already; otherwise run `kinit you@CORP.EXAMPLE.COM`. |
 | **Read access** to `msLAPS-EncryptedPassword` | The same read permission as for plain Windows LAPS: `Set-LapsADReadPasswordPermission`. |
-| **Network** | TCP 135 to the DC, then the port the DC hands out from its dynamic RPC range (49152–65535 by default). |
+| **Network** | TCP 135 to the DC, then the port the DC hands out from its dynamic RPC range (49152–65535 by default). Kerberos, TCP and UDP 88, to a KDC (usually any DC) for the DC's service ticket. |
 
 The Kerberos ticket and the LDAP sign-in are separate: LAPSLens reads the attribute with the user name and password in the window, and asks for the key with whatever ticket `klist` shows.
 

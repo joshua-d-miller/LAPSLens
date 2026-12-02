@@ -32,7 +32,8 @@ Find the message LAPSLens showed.
 
 | Message | What to do |
 |---|---|
-| **passwordBase64 is not valid base64 UTF-8.** | Copy the whole Graph response again. |
+| **passwordBase64 is not valid base64.** | Copy the whole Graph response again. |
+| **passwordBase64 is neither UTF-8 nor UTF-16LE text.** | The value decoded to bytes that aren't a password. Copy the whole Graph response again. |
 | **Expected a Graph deviceLocalCredentialInfo response.** | The JSON isn't a Graph LAPS response. Ask Graph for `?$select=credentials`. |
 | A macOSLAPS escrow note | Decrypting macOSLAPS escrow is planned. For now, see [macOSLAPS's guide](https://joshua-d-miller.com/macOSLAPS/retrieval/encrypted-escrow/). |
 

@@ -34,7 +34,7 @@ macOSLAPS sets and rotates the password on your Macs; LAPSLens reads it, and Win
 
 ## Keeping the password safe
 
-The password hides itself again after a minute and is never saved. A copied password is marked so clipboard managers skip it, and clears from the clipboard after 30 seconds. The window doesn't appear in screenshots or screen sharing. More in [Security](security.md).
+The password hides itself again after a minute and is never saved. A copied password is marked so clipboard managers skip it, and clears from the clipboard after 30 seconds. The window asks macOS to leave it out of screenshots and screen sharing (best effort: some capture tools ignore this, so the password also hides itself). More in [Security](security.md).
 
 ## Where to start
 
