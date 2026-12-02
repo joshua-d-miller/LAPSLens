@@ -47,7 +47,7 @@ final class GKDIRPCTests: XCTestCase {
         XCTAssertEqual(type, 11)
         XCTAssertEqual(length, bind.count)
         XCTAssertEqual(authLength, 3)
-        XCTAssertEqual(bind[3], 0x07) // first + last fragment, header signing
+        XCTAssertEqual(bind[3], 0x03) // first + last fragment; no header signing (HEADER2 instead)
         XCTAssertEqual(bind[24], 2)   // two presentation contexts (NDR64 + feature negotiation)
         XCTAssertEqual(Array(bind.suffix(11)), [0x09, 0x06, 0, 0, 0, 0, 0, 0] + token)
         XCTAssertEqual(try DCERPC.header(DCERPC.bind(DCERPC.endpointMapper, authToken: nil, alter: true)).type, 14)
@@ -66,8 +66,13 @@ final class GKDIRPCTests: XCTestCase {
         let trailer = Array(request.bytes[request.trailerRange])
         XCTAssertEqual(trailer[0], 0x09) // negotiate
         XCTAssertEqual(trailer[1], 0x06) // packet privacy
-        // Stub, then pad to 4, then the verification trailer signature.
-        XCTAssertEqual(Array(request.bytes[24 + 44..<24 + 52]), [0x8A, 0xE3, 0x13, 0x71, 0x02, 0xF4, 0x36, 0x71])
+        // Stub, then pad to 4, then the verification trailer: PCONTEXT, then HEADER2 | END.
+        let trailerStart = 24 + 44
+        XCTAssertEqual(Array(request.bytes[trailerStart..<trailerStart + 8]), [0x8A, 0xE3, 0x13, 0x71, 0x02, 0xF4, 0x36, 0x71])
+        XCTAssertEqual(Array(request.bytes[trailerStart + 8..<trailerStart + 10]), [0x02, 0x00])
+        let header2 = trailerStart + 8 + 44
+        XCTAssertEqual(Array(request.bytes[header2..<header2 + 4]), [0x03, 0x40, 16, 0])
+        XCTAssertEqual(Array(request.bytes[header2 + 4..<header2 + 20]), [0, 0, 0, 0, 0x10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
 
         let plain = DCERPC.request(opnum: 3, stub: stub, interface: DCERPC.endpointMapper, signatureLength: nil)
         XCTAssertEqual(plain.bytes.count, 24 + 44)
@@ -82,7 +87,6 @@ final class GKDIRPCTests: XCTestCase {
         let result = try DCERPC.bindResult(ack)
         XCTAssertTrue(result.accepted)
         XCTAssertEqual(result.authToken, token)
-        XCTAssertFalse(result.signHeader)
 
         // Sealed response: alloc hint, context, cancel, reserved, stub (+2 pad), trailer, signature.
         let stub: [UInt8] = [9, 9, 9, 9, 9, 9]

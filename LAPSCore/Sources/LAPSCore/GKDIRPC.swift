@@ -20,6 +20,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    No header signing; HEADER2 in the sealed
+                        claude    verification trailer protects the header.
  3.0.0     2026-12-02   joshua    New file.
                         claude
 ===============================================================================
@@ -56,7 +58,7 @@ public enum DCERPC {
 
     /// RPC_C_AUTHN_GSS_NEGOTIATE at RPC_C_AUTHN_LEVEL_PKT_PRIVACY, as [MS-GKDI] 2.1 requires.
     static let authNegotiate: UInt8 = 0x09, levelPrivacy: UInt8 = 0x06
-    static let firstAndLastFragment: UInt8 = 0x03, supportHeaderSign: UInt8 = 0x04
+    static let firstAndLastFragment: UInt8 = 0x03
 
     // MARK: Building
 
@@ -70,8 +72,9 @@ public enum DCERPC {
             body += context.abstract.bytes + context.transfer.bytes
         }
         let trailer = authToken.map { secTrailer(padLength: 0) + $0 }
-        return pdu(alter ? .alterContext : .bind, flags: authToken == nil ? 0 : supportHeaderSign,
-                   body: body, trailer: trailer, authLength: authToken?.count ?? 0)
+        // No header signing: public gss_wrap can't sign the header, so HEADER2 in the
+        // (encrypted) verification trailer protects those fields instead ([MS-RPCE] 2.2.2.13.4).
+        return pdu(alter ? .alterContext : .bind, flags: 0, body: body, trailer: trailer, authLength: authToken?.count ?? 0)
     }
 
     /// A request ready to seal: the stub (padded) and the 8-byte sec trailer are
@@ -88,7 +91,7 @@ public enum DCERPC {
         var stub = stub
         var trailer: [UInt8]?
         if let signatureLength {
-            stub += [UInt8](repeating: 0, count: (4 - stub.count % 4) % 4) + verificationTrailer(interface)
+            stub += [UInt8](repeating: 0, count: (4 - stub.count % 4) % 4) + verificationTrailer(interface, opnum: opnum)
             let pad = (16 - stub.count % 16) % 16
             stub += [UInt8](repeating: 0, count: pad)
             trailer = secTrailer(padLength: UInt8(pad)) + [UInt8](repeating: 0, count: signatureLength)
@@ -99,11 +102,14 @@ public enum DCERPC {
         return SealableRequest(bytes: bytes, stubRange: 24..<24 + stub.count, trailerRange: 24 + stub.count..<32 + stub.count)
     }
 
-    /// [MS-RPCE] 2.2.2.13 verification trailer: SEC_VT_COMMAND_PCONTEXT | END.
-    static func verificationTrailer(_ interface: Syntax) -> [UInt8] {
+    /// [MS-RPCE] 2.2.2.13 verification trailer, sealed with the stub: PCONTEXT (interface and
+    /// transfer syntax) and HEADER2 (packet type, data rep, call id, context, opnum) | END.
+    static func verificationTrailer(_ interface: Syntax, opnum: UInt16) -> [UInt8] {
         var trailer: [UInt8] = [0x8A, 0xE3, 0x13, 0x71, 0x02, 0xF4, 0x36, 0x71]
-        trailer += littleEndian16(0x4002) + littleEndian16(40)
-        return trailer + interface.bytes + ndr64.bytes
+        trailer += littleEndian16(0x0002) + littleEndian16(40) + interface.bytes + ndr64.bytes
+        trailer += littleEndian16(0x4003) + littleEndian16(16)
+        trailer += [PacketType.request.rawValue, 0, 0, 0, 0x10, 0, 0, 0] + littleEndian32(UInt32(1))
+        return trailer + littleEndian16(0) + littleEndian16(opnum)
     }
 
     /// ept_map (opnum 3) asking for `service` over TCP/IP (NDR64 stub, as Windows sends it).
@@ -133,9 +139,8 @@ public enum DCERPC {
         return (bytes[2], Int(bytes[8]) | Int(bytes[9]) << 8, Int(bytes[10]) | Int(bytes[11]) << 8)
     }
 
-    /// Bind-ack / alter-context-response: whether context 0 was accepted, the
-    /// server's GSS token, and whether it agreed to sign PDU headers.
-    public static func bindResult(_ pdu: [UInt8]) throws -> (accepted: Bool, authToken: [UInt8]?, signHeader: Bool) {
+    /// Bind-ack / alter-context-response: whether context 0 was accepted and the server's GSS token.
+    public static func bindResult(_ pdu: [UInt8]) throws -> (accepted: Bool, authToken: [UInt8]?) {
         let (type, length, authLength) = try checked(pdu)
         guard type == PacketType.bindAck.rawValue || type == PacketType.alterContextResponse.rawValue else {
             throw rpcError(type == PacketType.bindNak.rawValue ? "The domain controller rejected the RPC bind." : "Unexpected RPC reply to bind.")
@@ -149,7 +154,7 @@ public enum DCERPC {
         guard results >= 1 else { throw rpcError("No RPC context results.") }
         let accepted = try r.u16() == 0
         let token = authLength > 0 ? Array(pdu[(length - authLength)..<length]) : nil
-        return (accepted, token, pdu[3] & supportHeaderSign != 0)
+        return (accepted, token)
     }
 
     /// Where a received response's stub, sec trailer and signature are, for unsealing.

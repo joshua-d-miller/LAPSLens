@@ -20,12 +20,14 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Public gss_wrap / gss_unwrap only (App Store
+                        claude    safe); refuses non-Kerberos, no mutual auth,
+                                  unencrypted messages, IPs as DC names.
  3.0.0     2026-12-02   joshua    New file.
                         claude
 ===============================================================================
 */
 
-import Darwin
 import Foundation
 import GSS
 import LAPSCore
@@ -34,6 +36,10 @@ import Network
 enum GKDIClient {
     /// The group key envelope for `blob`, from `domainController` (its FQDN, for Kerberos).
     static func groupKey(for blob: EncryptedLAPSBlob, domainController: String) async throws -> GroupKeyEnvelope {
+        // Kerberos proves the DC's identity by name; an IP or short name can't be verified.
+        guard domainController.contains("."), IPv4Address(domainController) == nil, IPv6Address(domainController) == nil else {
+            throw ClientError("Use the domain controller's full DNS name (like dc01.corp.example.com), so Kerberos can prove it's the real DC.")
+        }
         let port = try await keyServicePort(domainController)
         let connection = try await RPCConnection.open(host: domainController, port: port)
         defer { connection.close() }
@@ -41,14 +47,12 @@ enum GKDIClient {
         let gss = try GSSContext(service: "host@\(domainController)")
         var input: [UInt8]?
         var sentFirst = false
-        var signHeader = false
         while true {
             let (complete, token) = try gss.step(input)
             if !token.isEmpty {
                 let reply = try await connection.exchange(DCERPC.bind(DCERPC.isdKey, authToken: token, alter: sentFirst))
                 let result = try DCERPC.bindResult(reply)
                 guard result.accepted else { throw ClientError("The domain controller didn't accept the key-service binding.") }
-                if !sentFirst { signHeader = result.signHeader }
                 sentFirst = true
                 input = result.authToken
             }
@@ -56,15 +60,18 @@ enum GKDIClient {
             guard !token.isEmpty else { throw ClientError("Kerberos sign-in to the domain controller didn't finish.") }
         }
 
+        // The header isn't signed, so seal the padded stub first, then size the PDU for the signature.
         let stub = [UInt8](try blob.getKeyRequest)
         let draft = DCERPC.request(opnum: 0, stub: stub, interface: DCERPC.isdKey, signatureLength: 0)
-        let signatureLength = try gss.signatureLength(stubLength: draft.stubRange.count)
-        var request = DCERPC.request(opnum: 0, stub: stub, interface: DCERPC.isdKey, signatureLength: signatureLength)
-        try gss.seal(&request.bytes, stub: request.stubRange, trailer: request.trailerRange, signHeader: signHeader)
+        let sealed = try gss.seal(Array(draft.bytes[draft.stubRange]))
+        var request = DCERPC.request(opnum: 0, stub: stub, interface: DCERPC.isdKey, signatureLength: sealed.signature.count)
+        request.bytes.replaceSubrange(request.stubRange, with: sealed.data)
+        request.bytes.replaceSubrange(request.trailerRange.upperBound..<request.bytes.count, with: sealed.signature)
 
         var reply = try await connection.exchange(request.bytes)
         let sections = try DCERPC.responseSections(reply)
-        try gss.unseal(&reply, stub: sections.stub, trailer: sections.trailer, signature: sections.signature, signHeader: signHeader)
+        let plain = try gss.unseal(signature: Array(reply[sections.signature]), data: Array(reply[sections.stub]))
+        reply.replaceSubrange(sections.stub, with: plain)
         return try GroupKeyEnvelope(getKeyResponse: Data(DCERPC.responseStub(reply)))
     }
 
@@ -169,9 +176,12 @@ final class GSSContext: @unchecked Sendable {
     // OIDs as DER content, so no C globals are touched.
     nonisolated(unsafe) private static let hostBasedService = oid([0x2A, 0x86, 0x48, 0x86, 0xF7, 0x12, 0x01, 0x02, 0x01, 0x04]) // 1.2.840.113554.1.2.1.4
     nonisolated(unsafe) private static let spnego = oid([0x2B, 0x06, 0x01, 0x05, 0x05, 0x02])                                    // 1.3.6.1.5.5.2
+    // Kerberos (1.2.840.113554.1.2.2) and Microsoft's alias for it (1.2.840.48018.1.2.2): never NTLM.
+    private static let kerberosMechs: [[UInt8]] = [[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x12, 0x01, 0x02, 0x02],
+                                                   [0x2A, 0x86, 0x48, 0x82, 0xF7, 0x12, 0x01, 0x02, 0x02]]
+    private static let required: OM_uint32 = 0x02 | 0x10 | 0x20 // mutual, confidentiality, integrity
 
     private static let flags: OM_uint32 = 0x02 | 0x04 | 0x08 | 0x10 | 0x20 | 0x1000 // mutual, replay, sequence, conf, integ, DCE style
-    private static let iovData: OM_uint32 = 1, iovHeader: OM_uint32 = 2, iovSignOnly: OM_uint32 = 11
 
     init(service: String) throws {
         var minor: OM_uint32 = 0
@@ -194,92 +204,70 @@ final class GSSContext: @unchecked Sendable {
         var minor: OM_uint32 = 0
         var output = gss_buffer_desc(length: 0, value: nil)
         var inputBytes = input ?? []
+        var mech: gss_OID?
+        var granted: OM_uint32 = 0
         guard let target else { throw ClientError("Bad domain controller name.") }
         let major = inputBytes.withUnsafeMutableBytes { bytes in
             var inputBuffer = gss_buffer_desc(length: bytes.count, value: bytes.baseAddress)
             return withUnsafeMutablePointer(to: &inputBuffer) { pointer in
                 gss_init_sec_context(&minor, nil, &context, target, Self.spnego, Self.flags, 0, nil,
-                                     input == nil ? nil : pointer, nil, &output, nil, nil)
+                                     input == nil ? nil : pointer, &mech, &output, &granted, nil)
             }
         }
         defer { gss_release_buffer(&minor, &output) }
         try Self.check(major, "Kerberos sign-in to the domain controller failed. Make sure you have a Kerberos ticket (Platform SSO, the Kerberos SSO extension, or kinit)")
         let token = output.value.map { [UInt8](UnsafeRawBufferPointer(start: $0, count: output.length)) } ?? []
-        return (major & 0x1 == 0, token) // GSS_S_CONTINUE_NEEDED is bit 0
-    }
-
-    /// Size of the signature (GSS header token) for a sealed stub of this length.
-    func signatureLength(stubLength: Int) throws -> Int {
-        var minor: OM_uint32 = 0
-        var iov = [gss_iov_buffer_desc(type: Self.iovData, buffer: gss_buffer_desc(length: stubLength, value: nil)),
-                   gss_iov_buffer_desc(type: Self.iovHeader, buffer: gss_buffer_desc(length: 0, value: nil))]
-        let major = try Self.iov(Self.wrapIOVLength, "gss_wrap_iov_length")(&minor, context, 1, 0, nil, &iov, Int32(iov.count))
-        try Self.check(major, "Couldn't size the sealed request")
-        return iov[1].buffer.length
-    }
-
-    /// Encrypts the stub in place and writes the signature after the sec trailer.
-    func seal(_ pdu: inout [UInt8], stub: Range<Int>, trailer: Range<Int>, signHeader: Bool) throws {
-        let wrap = try Self.iov(Self.wrapIOV, "gss_wrap_iov")
-        var minor: OM_uint32 = 0
-        var state: Int32 = 0
-        let major = pdu.withUnsafeMutableBytes { bytes in
-            var iov = Self.buffers(bytes, stub: stub, trailer: trailer, signature: trailer.upperBound..<bytes.count, signHeader: signHeader)
-            return wrap(&minor, context, 1, 0, &state, &iov, Int32(iov.count))
+        let complete = major & 0x1 == 0 // GSS_S_CONTINUE_NEEDED is bit 0
+        if complete {
+            // Refuse a context that isn't Kerberos, didn't authenticate the DC, or can't encrypt.
+            let mechBytes = mech.map { [UInt8](UnsafeRawBufferPointer(start: $0.pointee.elements, count: Int($0.pointee.length))) }
+            guard let mechBytes, Self.kerberosMechs.contains(mechBytes) else {
+                throw ClientError("The domain controller didn't use Kerberos, so LAPSLens stopped. NTLM is never used for keys.")
+            }
+            guard granted & Self.required == Self.required else {
+                throw ClientError("Kerberos didn't grant mutual authentication and encryption, so LAPSLens stopped.")
+            }
         }
+        return (complete, token)
+    }
+
+    /// Encrypts `data` (gss_wrap, DCE style) and splits the token: signature first, then
+    /// ciphertext the same length as `data`, as Windows RPC lays out packet privacy.
+    func seal(_ data: [UInt8]) throws -> (signature: [UInt8], data: [UInt8]) {
+        var minor: OM_uint32 = 0
+        var encrypted: Int32 = 0
+        var output = gss_buffer_desc(length: 0, value: nil)
+        var input = data
+        let major = input.withUnsafeMutableBytes { bytes in
+            var buffer = gss_buffer_desc(length: bytes.count, value: bytes.baseAddress)
+            return gss_wrap(&minor, context, 1, 0, &buffer, &encrypted, &output)
+        }
+        defer { gss_release_buffer(&minor, &output) }
         try Self.check(major, "Couldn't seal the request")
+        guard encrypted == 1, output.length > data.count, let value = output.value else {
+            throw ClientError("Kerberos didn't encrypt the request, so LAPSLens didn't send it.")
+        }
+        let token = [UInt8](UnsafeRawBufferPointer(start: value, count: output.length))
+        return (Array(token.prefix(token.count - data.count)), Array(token.suffix(data.count)))
     }
 
-    /// Verifies and decrypts a response's stub in place.
-    func unseal(_ pdu: inout [UInt8], stub: Range<Int>, trailer: Range<Int>, signature: Range<Int>, signHeader: Bool) throws {
-        let unwrap = try Self.iov(Self.unwrapIOV, "gss_unwrap_iov")
+    /// Verifies and decrypts a reply; refuses one that wasn't encrypted.
+    func unseal(signature: [UInt8], data: [UInt8]) throws -> [UInt8] {
         var minor: OM_uint32 = 0
-        var state: Int32 = 0
+        var encrypted: Int32 = 0
         var qop: gss_qop_t = 0
-        let major = pdu.withUnsafeMutableBytes { bytes in
-            var iov = Self.buffers(bytes, stub: stub, trailer: trailer, signature: signature, signHeader: signHeader)
-            return unwrap(&minor, context, &state, &qop, &iov, Int32(iov.count))
+        var output = gss_buffer_desc(length: 0, value: nil)
+        var token = signature + data
+        let major = token.withUnsafeMutableBytes { bytes in
+            var buffer = gss_buffer_desc(length: bytes.count, value: bytes.baseAddress)
+            return gss_unwrap(&minor, context, &buffer, &output, &encrypted, &qop)
         }
+        defer { gss_release_buffer(&minor, &output) }
         try Self.check(major, "The domain controller's reply failed its integrity check")
-    }
-
-    /// [MS-RPCE] 3.3.1.5.2: header and sec trailer are signed (when negotiated), the stub sealed.
-    private static func buffers(_ bytes: UnsafeMutableRawBufferPointer, stub: Range<Int>, trailer: Range<Int>,
-                                signature: Range<Int>, signHeader: Bool) -> [gss_iov_buffer_desc] {
-        func buffer(_ type: OM_uint32, _ range: Range<Int>) -> gss_iov_buffer_desc {
-            gss_iov_buffer_desc(type: type, buffer: gss_buffer_desc(length: range.count, value: bytes.baseAddress! + range.lowerBound))
+        guard encrypted == 1, output.length == data.count, let value = output.value else {
+            throw ClientError("The domain controller's reply wasn't encrypted, so LAPSLens rejected it.")
         }
-        var iov = [buffer(iovData, stub), buffer(iovHeader, signature)]
-        if signHeader {
-            iov.insert(buffer(iovSignOnly, 0..<stub.lowerBound), at: 0)
-            iov.insert(buffer(iovSignOnly, trailer), at: 2)
-        }
-        return iov
-    }
-
-    // GSS.framework (Heimdal) implements the IOV calls DCE RPC sealing needs, but the
-    // SDK doesn't declare them; macOS 15-27 export them only as __ApplePrivate_* (seen
-    // with dyld_info in CI). shortcut: private symbols are fine for the Developer ID
-    // build; an App Store build needs our own RFC 4121 sealing instead.
-    private typealias WrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, Int32, gss_qop_t,
-                                                UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
-    private typealias UnwrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, UnsafeMutablePointer<Int32>?,
-                                                  UnsafeMutablePointer<gss_qop_t>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
-    private static let wrapIOV: WrapIOV? = symbol("gss_wrap_iov")
-    private static let wrapIOVLength: WrapIOV? = symbol("gss_wrap_iov_length")
-    private static let unwrapIOV: UnwrapIOV? = symbol("gss_unwrap_iov")
-
-    private static func symbol<T>(_ name: String) -> T? {
-        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
-        guard let address = dlsym(any, name) ?? dlsym(any, "__ApplePrivate_" + name) else { return nil }
-        return unsafeBitCast(address, to: T.self)
-    }
-
-    private static func iov<T>(_ function: T?, _ name: String) throws -> T {
-        guard let function else {
-            throw ClientError("This version of macOS doesn't provide \(name), which decrypting needs. Please report it with your macOS version.")
-        }
-        return function
+        return [UInt8](UnsafeRawBufferPointer(start: value, count: output.length))
     }
 
     private static func check(_ major: OM_uint32, _ message: String) throws {

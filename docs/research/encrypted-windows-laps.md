@@ -67,6 +67,19 @@ The DC enforces "who may decrypt" on every `GetKey`, against the person's own id
   - A `workflow_dispatch` job runs a macOS runner against it.
 - **Real-world:** PSU once M3 works.
 
+## Transport security (decided Dec 2, 2026)
+
+| Step | What travels | Protection |
+|---|---|---|
+| LDAP lookup | the tech's password (simple bind), the encrypted blob | TLS (LDAPS 636) with system certificate and hostname validation; never plain LDAP |
+| Endpoint mapper (135) | which port the key service is on | none needed; nothing secret, and the next step authenticates the DC |
+| GetKey | the group key (decrypts every password for that group and period) | Kerberos packet privacy (AES-256 encryption and integrity of the request and reply) with mutual authentication |
+
+- **Public `gss_wrap` / `gss_unwrap` (DCE style), App Store safe.** It encrypts with the same Kerberos keys and cipher as the private IOV calls. Without IOV the 24-byte PDU header isn't signed. It never carries key material, and the **HEADER2** command inside the sealed verification trailer protects its fields instead ([MS-RPCE] 2.2.2.13.4).
+- **Fails closed.** LAPSLens stops if the negotiated mechanism isn't Kerberos (no NTLM fallback), if mutual authentication, confidentiality or integrity wasn't granted, if `gss_wrap` / `gss_unwrap` reports a message wasn't encrypted, or if the DC is given as an IP or short name (Kerberos can't prove its identity then).
+- **Not chosen:** private `__ApplePrivate_gss_*_iov` exports (App Store), and our own RFC 4121 code (more crypto of our own, no security gain).
+- **Still to prove on a real Windows DC:** that Windows accepts Heimdal's DCE-style `gss_wrap` token layout without header signing. If it doesn't, the call fails; it never falls back to anything weaker.
+
 ## Open questions and risks (check first)
 1. **GSS.framework DCE-style sealing:** does macOS's GSS support `GSS_C_DCE_STYLE` with `gss_wrap_iov` the way DCERPC needs? The symbols exist (since 10.10); the behaviour is unconfirmed. **First spike:** a few hundred lines, run against the test DC.
 2. **Sandbox and Kerberos:** can a sandboxed app reach the GSSCred credential daemon without a temporary entitlement exception? **Second spike.** If not, encrypted support may be Developer ID-only until it's solved.
