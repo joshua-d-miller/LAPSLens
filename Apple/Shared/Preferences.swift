@@ -44,6 +44,16 @@ enum PreferenceKey {
     static let domainController = "DomainController"
 }
 
+extension UserDefaults {
+    /// The domain controller a profile forces, or nil when none is forced
+    /// or the forced value is empty (empty = ask, so the field stays editable).
+    var managedDomainController: String? {
+        guard objectIsForced(forKey: PreferenceKey.domainController) else { return nil }
+        let host = string(forKey: PreferenceKey.domainController)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return host.isEmpty ? nil : host
+    }
+}
+
 /// Values used when neither the user nor a profile has set one.
 enum PreferenceDefault {
     static let clipboardClearSeconds = 30

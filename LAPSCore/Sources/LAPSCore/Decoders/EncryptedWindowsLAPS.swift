@@ -240,6 +240,10 @@ public struct GroupKeyEnvelope: Sendable {
         let seed = derivedL2Key(hash, l1: id.l1, l2: id.l2)
         guard id.isPublicKey else { return GKDI.kdf(hash, seed, GKDI.label, id.keyInfo, 32) }
 
+        let curveBits = ["ECDH_P256": 256, "ECDH_P384": 384, "ECDH_P521": 521]
+        let validLength = curveBits[secretAlgorithm].map { $0 == Int(privateKeyLength) }
+            ?? (secretAlgorithm == "DH" && (1...8192).contains(Int(privateKeyLength)))
+        guard validLength else { throw malformed("Bad private key length for \(secretAlgorithm).") }
         let privateKey = GKDI.kdf(hash, seed, GKDI.label, utf16z(secretAlgorithm), (Int(privateKeyLength) + 7) / 8)
         let (shared, secretHash) = try GKDI.agree(secretAlgorithm, privateKey: privateKey, peer: id.keyInfo)
         // SP800-56A concat KDF as BCryptDeriveKey does it (undocumented; per dpapi-ng).
@@ -381,7 +385,8 @@ enum GKDI {
             let p = BigUInt(Data(try r.bytes(length)))
             _ = try r.bytes(length) // g
             let y = BigUInt(Data(try r.bytes(length)))
-            guard y > 1, y < p - 1 else { throw malformed("Bad DH public key.") }
+            // p first: p - 1 would trap on a zero modulus.
+            guard p > 3, y > 1, y < p - 1 else { throw malformed("Bad DH public key.") }
             let shared = [UInt8](y.power(BigUInt(Data(privateKey)), modulus: p).serialize())
             return ([UInt8](repeating: 0, count: length - shared.count) + shared, .sha256)
         }

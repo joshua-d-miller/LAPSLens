@@ -115,6 +115,9 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "LAPSLens.rpc")
 
+    /// Seconds a connection may stay open before it's closed, answered or not.
+    static let lifetime: TimeInterval = 30
+
     /// Wraps a connection that hasn't started.
     private init(_ connection: NWConnection) { self.connection = connection }
 
@@ -136,11 +139,17 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
                 case .failed(let error), .waiting(let error):
                     resumed = true
                     continuation.resume(throwing: ClientError("Can't reach \(host) on port \(port): \(error.localizedDescription)"))
+                case .cancelled:
+                    resumed = true
+                    continuation.resume(throwing: ClientError("Timed out reaching \(host) on port \(port)."))
                 default:
                     break
                 }
             }
             rpc.connection.start(queue: rpc.queue)
+            // A lookup is a few round trips: a DC that accepts TCP but never answers
+            // must not hang it. Cancelling fails any pending receive.
+            rpc.queue.asyncAfter(deadline: .now() + lifetime) { [weak rpc] in rpc?.close() }
         }
         return rpc
     }

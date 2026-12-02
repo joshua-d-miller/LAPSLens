@@ -6,7 +6,7 @@ Until they're added, CI still runs every test, using an ad-hoc signed app and an
 
 ## One-time setup (≈10 minutes)
 
-1. **Create the environment:** GitHub → LAPSLens → Settings → Environments → **New environment** → `signing`. Optional: restrict it to `main` and tags `3.*` under "Deployment branches and tags", the same as macOSLAPS.
+1. **Create the environment:** GitHub → LAPSLens → Settings → Environments → **New environment** → `signing`. Leave "Deployment branches and tags" unrestricted: every build job, pull requests included, runs in this environment (they fall back to unsigned only when the secrets are missing), so restricting it would fail pull request builds.
 2. **Add the secrets** to that environment, with the same values as macOSLAPS:
 
    | Secret | Value |

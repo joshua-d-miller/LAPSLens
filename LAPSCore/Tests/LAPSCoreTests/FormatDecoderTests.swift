@@ -110,6 +110,12 @@ final class FormatDecoderTests: XCTestCase {
         }
     }
 
+    func testEntraUTF16PasswordIsDecoded() throws {
+        let b64 = Data("Pa$$w0rd".data(using: .utf16LittleEndian)!).base64EncodedString()
+        let raw = #"{"accountName":"admin","passwordBase64":"\#(b64)"}"#
+        XCTAssertEqual(try FormatDecoder.decode(raw).password, "Pa$$w0rd")
+    }
+
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
     // -------------------------------- //
     // | Recognised, not decoded here | //

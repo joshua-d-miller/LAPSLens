@@ -111,10 +111,15 @@ final class LDAPTests: XCTestCase {
             XCTAssertEqual(error as? LDAPError, .result(code: 49, message: "80090308: LdapErr"))
             XCTAssertEqual(error.localizedDescription, "The user name or password is wrong.")
         }
+        let silent = ScriptedLDAPServer([])
         do {
-            try await LDAPClient(transport: ScriptedLDAPServer([])).bind(user: "a@b", password: "")
+            try await LDAPClient(transport: silent).bind(user: "a@b", password: "")
             XCTFail("empty password must not become an anonymous bind")
-        } catch {}
+        } catch {
+            XCTAssertEqual(error as? LDAPError, .protocolError("Enter your password."))
+        }
+        let sent = await silent.requests
+        XCTAssertTrue(sent.isEmpty, "nothing may reach the server")
     }
 
     func testFindComputerAndReadLegacyLAPS() async throws {

@@ -162,6 +162,14 @@ final class EncryptedWindowsLAPSTests: XCTestCase {
         }
     }
 
+    func testZeroDHModulusIsMalformedNotACrash() {
+        let length: [UInt8] = [1, 0, 0, 0]
+        let peer = Array("DHPB".utf8) + length + [0x00] + [0x02] + [0x05] // p = 0, g = 2, y = 5
+        XCTAssertThrowsError(try GKDI.agree("DH", privateKey: [1], peer: peer)) { error in
+            guard case .malformed? = error as? LAPSDecodeError else { return XCTFail("\(error)") }
+        }
+    }
+
     func testSecurityDescriptorLayout() throws {
         let sd = try GKDI.securityDescriptor(for: "S-1-5-21-1-2-3-1103")
         XCTAssertEqual(Array(sd.prefix(4)), [1, 0, 0x04, 0x80]) // revision, self-relative + DACL

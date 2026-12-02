@@ -113,7 +113,8 @@ public enum DCERPC {
         var body = littleEndian32(UInt32(stub.count)) + littleEndian16(0)
         body += littleEndian16(opnum) + stub
         let bytes = pdu(.request, flags: 0, body: body, trailer: trailer, authLength: signatureLength ?? 0)
-        return SealableRequest(bytes: bytes, stubRange: 24..<24 + stub.count, trailerRange: 24 + stub.count..<32 + stub.count)
+        let trailerRange = signatureLength == nil ? bytes.count..<bytes.count : 24 + stub.count..<32 + stub.count
+        return SealableRequest(bytes: bytes, stubRange: 24..<24 + stub.count, trailerRange: trailerRange)
     }
 
     /// [MS-RPCE] 2.2.2.13 verification trailer, sealed with the stub: PCONTEXT (interface and
@@ -213,12 +214,14 @@ public enum DCERPC {
         for _ in 0..<min(towers, 64) {
             let towerLength = Int(try r.u32())
             _ = try r.bytes(8)                      // upper half of the length, conformance
-            let floors = Int(try r.u16())
+            // Floors are read only inside this tower's bytes.
+            var tower = LittleEndianReader(try r.bytes(towerLength))
+            let floors = Int(try tower.u16())
             for _ in 0..<floors {
-                let lhsLength = Int(try r.u16())
-                let lhs = try r.bytes(lhsLength)
-                let rhsLength = Int(try r.u16())
-                let rhs = try r.bytes(rhsLength)
+                let lhsLength = Int(try tower.u16())
+                let lhs = try tower.bytes(lhsLength)
+                let rhsLength = Int(try tower.u16())
+                let rhs = try tower.bytes(rhsLength)
                 if lhs.first == 0x07, rhs.count == 2 { return UInt16(rhs[0]) << 8 | UInt16(rhs[1]) }
             }
             _ = try r.bytes((8 - (towerLength + 4) % 8) % 8)

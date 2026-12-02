@@ -45,6 +45,7 @@ struct SettingsView: View {
                 Divider()
                 Text("Never").tag(0)
             }
+            .disabled(UserDefaults.standard.objectIsForced(forKey: PreferenceKey.clipboardClearSeconds))
             Picker("Hide password after:", selection: $autoHideSeconds) {
                 Text("30 seconds").tag(30)
                 Text("1 minute").tag(60)
@@ -52,6 +53,7 @@ struct SettingsView: View {
                 Divider()
                 Text("Never").tag(0)
             }
+            .disabled(UserDefaults.standard.objectIsForced(forKey: PreferenceKey.autoHideSeconds))
             Text("Your organization can set these with a configuration profile.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

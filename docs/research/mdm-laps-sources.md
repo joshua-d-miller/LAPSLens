@@ -3,7 +3,7 @@
 *Dec 2, 2026. Web research. Nothing here has been tested against a live tenant. Confidence: **documented** (vendor docs), **reported** (community or third-party), **unknown**.*
 
 ## The short version
-- **Every MDM's built-in LAPS keeps the password in the vendor's own vault, and its API returns it as plaintext over TLS.** There's no client-side decryption like Windows LAPS in AD. For LAPSLens that's the easy case: authenticate, look up the device, read a JSON field, then use the Plaintext decoder.
+- **Every MDM below keeps the password in the vendor's own vault, and those with a documented API return it as plaintext over TLS** (Iru's and Hexnode's API behaviour is unconfirmed). There's no client-side decryption like Windows LAPS in AD. For LAPSLens that's the easy case: authenticate, look up the device, read a JSON field, then use the Plaintext decoder.
 - What differs is **authentication**, **how the device is looked up** (serial number or name, then an internal ID), **the JSON path to the password**, **who may read it** (role permissions), and **side effects**: several vendors **schedule a rotation once the password is viewed**, so LAPSLens should say so before revealing.
 - Most built-in macOS LAPS only covers the **admin account the MDM created during Automated Device Enrollment (ADE)**. Admin accounts created any other way aren't covered.
 - This makes the planned **Custom REST source** (configured by profile) plus **tested presets** the right design. Presets can become built-in sources later if the API is stable and widely used.

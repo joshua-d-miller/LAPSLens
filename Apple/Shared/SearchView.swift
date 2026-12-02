@@ -46,11 +46,13 @@ final class SearchModel {
     var userName = UserDefaults.standard.string(forKey: UserStateKey.adUserName) ?? ""
     var password = ""
     private(set) var credential: LAPSCredential?
+    /// The computer `credential` belongs to (the field may have changed since).
+    private(set) var resultComputer = ""
     private(set) var errorMessage: String?
     private(set) var isSearching = false
 
     /// True when a profile sets the DC (the field is then locked).
-    var domainControllerIsManaged: Bool { UserDefaults.standard.objectIsForced(forKey: PreferenceKey.domainController) }
+    var domainControllerIsManaged: Bool { UserDefaults.standard.managedDomainController != nil }
 
     /// Whether every field is filled in and no lookup is running.
     var canSearch: Bool {
@@ -65,13 +67,16 @@ final class SearchModel {
         defer { isSearching = false }
         credential = nil
         errorMessage = nil
-        let host = domainController.trimmingCharacters(in: .whitespacesAndNewlines)
+        let managed = UserDefaults.standard.managedDomainController
+        let host = managed ?? domainController.trimmingCharacters(in: .whitespacesAndNewlines)
+        let computer = computerName.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(userName, forKey: UserStateKey.adUserName)
-        if !domainControllerIsManaged { UserDefaults.standard.set(host, forKey: PreferenceKey.domainController) }
+        if managed == nil { UserDefaults.standard.set(host, forKey: PreferenceKey.domainController) }
         do {
             credential = try await ActiveDirectorySource.lookUp(
-                computer: computerName.trimmingCharacters(in: .whitespacesAndNewlines),
+                computer: computer,
                 domainController: host, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+            resultComputer = computer
         } catch let error as LAPSDecodeError {
             errorMessage = error.message
         } catch {
@@ -136,7 +141,7 @@ struct SearchView: View {
 
                 if let credential = model.credential {
                     Divider()
-                    Label("Active Directory", systemImage: "building.columns")
+                    Label("\(model.resultComputer) · Active Directory", systemImage: "building.columns")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     CredentialView(credential: credential)

@@ -55,8 +55,13 @@ pass() { echo "PASS: $*"; }
 fail() { echo "::error::FAIL: $*"; FAILURES=$((FAILURES + 1)); }
 as_gui() { launchctl asuser "$GUI_UID" sudo -u "$GUI_USER" "$@"; }
 
+# Helper tools in a fresh directory nobody else can write to (the signed-in
+# user only needs to run them).
+TOOLS=$(mktemp -d /tmp/lapslens-ui.XXXXXX) # not $TMPDIR: root's is closed to the user
+chmod 755 "$TOOLS"
+
 # Window ids, owners and sharing state (no Screen Recording permission needed).
-cat > /tmp/wininfo.swift <<'SWIFT'
+cat > $TOOLS/wininfo.swift <<'SWIFT'
 import CoreGraphics
 import Foundation
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -71,13 +76,13 @@ for w in list {
 }
 SWIFT
 # Pasteboard types (to check the concealed marker).
-cat > /tmp/pbtypes.swift <<'SWIFT'
+cat > $TOOLS/pbtypes.swift <<'SWIFT'
 import AppKit
 print((NSPasteboard.general.types ?? []).map(\.rawValue).joined(separator: "\n"))
 SWIFT
-swiftc -O /tmp/wininfo.swift -o /tmp/wininfo 2>&1 | tail -3
-swiftc -O /tmp/pbtypes.swift -o /tmp/pbtypes 2>&1 | tail -3
-chmod 755 /tmp/wininfo /tmp/pbtypes
+swiftc -O $TOOLS/wininfo.swift -o $TOOLS/wininfo 2>&1 | tail -3
+swiftc -O $TOOLS/pbtypes.swift -o $TOOLS/pbtypes 2>&1 | tail -3
+chmod 755 $TOOLS/wininfo $TOOLS/pbtypes
 
 shot() { as_gui screencapture -x "$OUT/$1.png"; [ -s "$OUT/$1.png" ] && echo "captured $1" || echo "::warning::no image for $1"; }
 ui() { as_gui osascript -e "$1" 2>&1 | sed 's/^/  osascript: /'; }
@@ -86,7 +91,7 @@ wait_for() {
     until "$@" >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -ge "$limit" ] && return 1; sleep 0.5; done
 }
 app_pid() { pgrep -u "$GUI_UID" -f "^$BIN" | head -1; }
-window_line() { as_gui /tmp/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print; exit}'; }
+window_line() { as_gui $TOOLS/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print; exit}'; }
 has_window() { [ -n "$(window_line)" ]; }
 # Every element in the window as role|description|value, one per line.
 ax_dump() {
@@ -161,7 +166,7 @@ echo "  managed value as the user sees it: $(as_gui defaults read "$BUNDLE_ID" C
 ### | Launch | ###
 ### ---------- ###
 as_gui open -a "$APP"
-wait_for 20 has_window && pass "window on screen" || { fail "no window"; as_gui /tmp/wininfo | sed 's/^/    /'; }
+wait_for 20 has_window && pass "window on screen" || { fail "no window"; as_gui $TOOLS/wininfo | sed 's/^/    /'; }
 shot 01-launched
 
 wait_for 10 ax_has "Look up a computer" && pass "main window is the computer search" || fail "search window missing"
@@ -172,7 +177,7 @@ ui 'tell application "System Events" to keystroke "v" using {command down, shift
 wait_for 10 ax_has "Paste a LAPS value" && pass "Edit → Decode Pasted Value… opens the paste window" || fail "paste window didn't open"
 
 # Every window of the app is kept out of screen capture.
-sharing=$(as_gui /tmp/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print $6}' | sort -u | tr '\n' ' ')
+sharing=$(as_gui $TOOLS/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print $6}' | sort -u | tr '\n' ' ')
 [ "$sharing" = "0 " ] && pass "all windows excluded from screen capture (sharing state none)" \
     || fail "window sharing states are '$sharing', expected only 0 (none)"
 
@@ -205,8 +210,8 @@ ui "tell application id \"$BUNDLE_ID\" to activate"
 ui 'tell application "System Events" to keystroke "c" using {command down, shift down}'
 sleep 1
 [ "$(as_gui pbpaste)" = "$PASSWORD" ] && pass "Copy put the password on the clipboard" || fail "clipboard holds '$(as_gui pbpaste)'"
-as_gui /tmp/pbtypes | grep -qx org.nspasteboard.ConcealedType \
-    && pass "clipboard marked org.nspasteboard.ConcealedType" || fail "concealed type missing: $(as_gui /tmp/pbtypes | tr '\n' ' ')"
+as_gui $TOOLS/pbtypes | grep -qx org.nspasteboard.ConcealedType \
+    && pass "clipboard marked org.nspasteboard.ConcealedType" || fail "concealed type missing: $(as_gui $TOOLS/pbtypes | tr '\n' ' ')"
 clipboard_empty() { [ -z "$(as_gui pbpaste)" ]; }
 # The managed 5 s (not the 30 s default) proves the profile setting is honoured.
 copied_at=$(date +%s)

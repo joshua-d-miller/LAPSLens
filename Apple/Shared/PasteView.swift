@@ -93,6 +93,7 @@ struct PasteView: View {
                         TextField("Domain controller", text: $model.domainController, prompt: Text(model.domainControllerHint))
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
+                            .disabled(model.domainControllerIsManaged)
                             .onSubmit { Task { await model.decrypt() } }
                         Button("Decrypt") { Task { await model.decrypt() } }
                             .disabled(model.isDecrypting || model.domainController.trimmingCharacters(in: .whitespaces).isEmpty)

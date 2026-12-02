@@ -196,8 +196,10 @@ enum EntraCredentialDecoder {
             throw LAPSDecodeError.empty
         }
         let (newest, date) = best
+        // Graph documents UTF-8; NULs between characters mean UTF-16LE instead.
         guard let bytes = Data(base64Encoded: newest.passwordBase64),
-              let password = String(data: bytes, encoding: .utf8) else {
+              let utf8 = String(data: bytes, encoding: .utf8),
+              let password = utf8.contains("\0") ? String(data: bytes, encoding: .utf16LittleEndian) : utf8 else {
             throw LAPSDecodeError.malformed(.entraDeviceLocalCredential, reason: "passwordBase64 is not valid base64 UTF-8.")
         }
         guard !password.isEmpty else { throw LAPSDecodeError.empty }

@@ -125,7 +125,7 @@ Sign-in: delegated OAuth (MSAL, auth code + PKCE) as the admin, using the org's 
 Phase 1 ships whichever of these are confirmed; anything unconfirmed moves to "later" without blocking Jamf/AD.
 
 ## Phase 2: Custom source (other MDMs)
-Sized by [research/mdm-laps-sources.md](research/mdm-laps-sources.md): every MDM's LAPS API returns plaintext, so the work is auth, a two-step device lookup, a JSON path, and warning when viewing schedules a rotation (Workspace ONE, Iru, Hexnode, Jamf).
+Sized by [research/mdm-laps-sources.md](research/mdm-laps-sources.md): the MDM LAPS APIs documented there return plaintext, so the work is auth, a two-step device lookup, a JSON path, and warning when viewing schedules a rotation. Vendors whose API isn't documented there (Iru, Hexnode) are unconfirmed.
 A generic REST source configured entirely by profile/settings, so Iru, Mosyle, WS1, Addigy, Kandji-era setups, Key Vault-based scripts, etc. work without code changes:
 - **Auth:** none / static header (API key/bearer) / OAuth2 client credentials (token URL, client ID; secret via AutoFill) / basic.
 - **Lookup:** URL template with `{name}` / `{serial}` placeholders; optional two-step (search request → ID → password request).

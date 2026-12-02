@@ -120,7 +120,8 @@ struct CredentialView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .task(id: revealGeneration) {
+        // A new interval restarts the countdown too.
+        .task(id: [revealGeneration, autoHideSeconds]) {
             guard autoHideSeconds > 0 else { return }
             try? await Task.sleep(for: .seconds(autoHideSeconds))
             if !Task.isCancelled { isRevealed = false }

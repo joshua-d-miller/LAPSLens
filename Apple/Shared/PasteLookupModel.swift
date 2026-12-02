@@ -50,6 +50,12 @@ final class PasteLookupModel {
     /// Domain controller for encrypted values (the DomainController setting).
     var domainController = UserDefaults.standard.string(forKey: PreferenceKey.domainController) ?? ""
 
+    /// Bumped by Read and Clear, so a decryption that finishes afterwards is dropped.
+    private var generation = 0
+
+    /// True when a profile sets the DC (the field is then locked).
+    var domainControllerIsManaged: Bool { UserDefaults.standard.managedDomainController != nil }
+
     /// Whether there's anything to read.
     var canRead: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -57,6 +63,7 @@ final class PasteLookupModel {
 
     /// Decodes the pasted text, or explains why it can't; an encrypted Windows LAPS value waits for `decrypt()`.
     func read() {
+        generation += 1
         do {
             credential = try FormatDecoder.decode(input, as: pinnedFormat)
             errorMessage = nil
@@ -85,12 +92,15 @@ final class PasteLookupModel {
 
     /// Gets the key from the domain controller (Kerberos, as the signed-in user) and decrypts.
     func decrypt() async {
-        let host = domainController.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = UserDefaults.standard.managedDomainController
+            ?? domainController.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let blob = encryptedBlob, !host.isEmpty, !isDecrypting else { return }
         isDecrypting = true
         defer { isDecrypting = false }
+        let started = generation
         do {
             let key = try await GKDIClient.groupKey(for: blob, domainController: host)
+            guard started == generation else { return } // cleared or replaced while waiting
             var decrypted = try blob.credential(with: key)
             decrypted.setDate = decrypted.setDate ?? blob.updateTime
             credential = decrypted
@@ -98,14 +108,15 @@ final class PasteLookupModel {
             encryptedBlob = nil
             input = ""
         } catch let error as LAPSDecodeError {
-            errorMessage = error.message
+            if started == generation { errorMessage = error.message }
         } catch {
-            errorMessage = error.localizedDescription
+            if started == generation { errorMessage = error.localizedDescription }
         }
     }
 
     /// Empties the window.
     func clear() {
+        generation += 1
         input = ""
         credential = nil
         errorMessage = nil
