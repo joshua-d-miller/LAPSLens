@@ -45,7 +45,7 @@ public enum FormatDecoder {
             return try EntraCredentialDecoder.decode(raw)
         case .windowsLAPSEncrypted:
             throw LAPSDecodeError.unsupported(.windowsLAPSEncrypted, reason:
-                "This Windows LAPS password is encrypted. LAPSLens decrypts it by asking your domain controller for the key, as you; that arrives with the Active Directory source. Read it with Windows LAPS tools for now.")
+                "This Windows LAPS password is encrypted. Decrypting it needs the key from a domain controller, requested as you.")
         case .macOSLAPSEscrow:
             throw LAPSDecodeError.unsupported(.macOSLAPSEscrow, reason:
                 "macOSLAPS escrow decryption arrives with the macOSLAPS 4.0 escrow format. Use Decrypt escrow in macOSLAPS.app for now.")

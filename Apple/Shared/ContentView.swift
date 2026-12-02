@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      The main window. Starts with the Paste source; AD, Jamf and Entra join it
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Domain controller field and Decrypt for
+                        claude    encrypted Windows LAPS.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -71,8 +73,23 @@ struct ContentView: View {
                         // New credential → fresh view state (revealed, timers restarted).
                         .id(credential.password + credential.format.rawValue)
                 } else if let message = model.errorMessage {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    Label(message, systemImage: model.encryptedBlob == nil ? "exclamationmark.triangle.fill" : "lock.fill")
+                        .foregroundStyle(model.encryptedBlob == nil ? Color.orange : Color.secondary)
+                        .textSelection(.enabled)
+                }
+                if let blob = model.encryptedBlob {
+                    HStack {
+                        TextField("Domain controller", text: $model.domainController, prompt: Text(model.domainControllerHint))
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .onSubmit { Task { await model.decrypt() } }
+                        Button("Decrypt") { Task { await model.decrypt() } }
+                            .disabled(model.isDecrypting || model.domainController.trimmingCharacters(in: .whitespaces).isEmpty)
+                        if model.isDecrypting { ProgressView().controlSize(.small) }
+                    }
+                    Text("Uses your Kerberos ticket. Only members of \(blob.protectionSID) can decrypt it; the domain controller checks.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
             }

@@ -258,6 +258,11 @@ public struct GroupKeyEnvelope: Sendable {
 }
 
 extension GroupKeyEnvelope {
+    /// From the stub of a GetKey response; a failing HRESULT becomes an error.
+    public init(getKeyResponse stub: Data) throws {
+        self = try GKDI.groupKey(fromGetKeyResponse: [UInt8](stub))
+    }
+
     /// Parses [MS-GKDI] 2.2.4 bytes.
     public init(_ data: Data) throws {
         var r = LittleEndianReader([UInt8](data))
@@ -387,17 +392,19 @@ enum GKDI {
     static func securityDescriptor(for sid: String) throws -> [UInt8] {
         let system = try sidBytes("S-1-5-18")
         let aces = try ace(sid, mask: 3) + ace("S-1-1-0", mask: 2)
-        let dacl: [UInt8] = [2, 0] + littleEndian16(UInt16(8 + aces.count)) + littleEndian16(2) + [0, 0] + aces
+        var dacl: [UInt8] = [2, 0] + littleEndian16(UInt16(8 + aces.count))
+        dacl += littleEndian16(2) + [0, 0] + aces
         let ownerOffset = UInt32(20 + dacl.count), groupOffset = ownerOffset + UInt32(system.count)
-        return [1, 0] + littleEndian16(0x8004) // self-relative, DACL present
-            + littleEndian32(ownerOffset) + littleEndian32(groupOffset)
-            + littleEndian32(UInt32(0)) + littleEndian32(UInt32(20)) // no SACL; DACL right after the header
-            + dacl + system + system
+        var sd: [UInt8] = [1, 0] + littleEndian16(0x8004)                // self-relative, DACL present
+        sd += littleEndian32(ownerOffset) + littleEndian32(groupOffset)
+        sd += littleEndian32(UInt32(0)) + littleEndian32(UInt32(20))     // no SACL; DACL right after the header
+        return sd + dacl + system + system
     }
 
     static func ace(_ sid: String, mask: UInt32) throws -> [UInt8] {
         let bytes = try sidBytes(sid)
-        return [0, 0] + littleEndian16(UInt16(8 + bytes.count)) + littleEndian32(mask) + bytes
+        let header: [UInt8] = [0, 0] + littleEndian16(UInt16(8 + bytes.count))
+        return header + littleEndian32(mask) + bytes
     }
 
     static func sidBytes(_ sid: String) throws -> [UInt8] {
@@ -410,7 +417,9 @@ enum GKDI {
             guard let value = UInt32($0) else { throw malformed("Bad SID \(sid).") }
             return littleEndian32(value)
         }
-        return [revision, UInt8(subAuthorities.count)] + Array(bigEndian64(authority).suffix(6)) + subAuthorities.flatMap { $0 }
+        var bytes: [UInt8] = [revision, UInt8(subAuthorities.count)]
+        bytes += bigEndian64(authority).suffix(6)
+        return bytes + subAuthorities.flatMap { $0 }
     }
 
     /// [MS-GKDI] 3.1.4.1 GetKey request stub (NDR, as Windows and dpapi-ng send it).
@@ -418,7 +427,9 @@ enum GKDI {
         let length = littleEndian64(UInt64(targetSD.count))
         let padding = [UInt8](repeating: 0, count: (8 - targetSD.count % 8) % 8)
         let root: [UInt8] = rootKeyID.map { [0, 0, 2, 0, 0, 0, 0, 0] + $0 } ?? [UInt8](repeating: 0, count: 8)
-        return length + length + targetSD + padding + root + littleEndian32(l0) + littleEndian32(l1) + littleEndian32(l2)
+        var stub: [UInt8] = length + length
+        stub += targetSD + padding + root
+        return stub + littleEndian32(l0) + littleEndian32(l1) + littleEndian32(l2)
     }
 
     /// GetKey response stub → envelope, or the HRESULT as an error.
@@ -501,4 +512,3 @@ private func bigEndian64(_ value: UInt64) -> [UInt8] { withUnsafeBytes(of: value
 func littleEndian16(_ value: UInt16) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }
 func littleEndian32(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }
 func littleEndian32(_ value: Int32) -> [UInt8] { littleEndian32(UInt32(bitPattern: value)) }
-private func littleEndian64(_ value: UInt64) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }

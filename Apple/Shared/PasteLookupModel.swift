@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      The Paste source: decodes a value copied from any console and clears the
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Encrypted Windows LAPS: decrypt with the key
+                        claude    from a domain controller (GKDIClient).
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -33,6 +35,10 @@ final class PasteLookupModel {
     var pinnedFormat: LAPSFormat?
     private(set) var credential: LAPSCredential?
     private(set) var errorMessage: String?
+    /// Set when the value is an encrypted Windows LAPS password waiting for a DC's key.
+    private(set) var encryptedBlob: EncryptedLAPSBlob?
+    private(set) var isDecrypting = false
+    var domainController = UserDefaults.standard.string(forKey: PreferenceKey.domainController) ?? ""
 
     var canRead: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -42,13 +48,46 @@ final class PasteLookupModel {
         do {
             credential = try FormatDecoder.decode(input, as: pinnedFormat)
             errorMessage = nil
+            encryptedBlob = nil
             // Don't leave the raw value (which may contain the password) sitting in the editor.
             input = ""
         } catch let error as LAPSDecodeError {
             credential = nil
             errorMessage = error.message
+            encryptedBlob = nil
+            if case .unsupported(.windowsLAPSEncrypted, _) = error,
+               let blob = try? EncryptedLAPSBlob(Data(input.utf8)) {
+                encryptedBlob = blob
+                errorMessage = "This Windows LAPS password is encrypted. LAPSLens asks a domain controller for its key, as you."
+            }
         } catch {
             credential = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Example FQDN for the domain the password belongs to.
+    var domainControllerHint: String {
+        "dc01.\(encryptedBlob?.keyIdentifier.domainName ?? "example.com")"
+    }
+
+    /// Gets the key from the domain controller (Kerberos, as the signed-in user) and decrypts.
+    func decrypt() async {
+        let host = domainController.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let blob = encryptedBlob, !host.isEmpty, !isDecrypting else { return }
+        isDecrypting = true
+        defer { isDecrypting = false }
+        do {
+            let key = try await GKDIClient.groupKey(for: blob, domainController: host)
+            var decrypted = try blob.credential(with: key)
+            decrypted.setDate = decrypted.setDate ?? blob.updateTime
+            credential = decrypted
+            errorMessage = nil
+            encryptedBlob = nil
+            input = ""
+        } catch let error as LAPSDecodeError {
+            errorMessage = error.message
+        } catch {
             errorMessage = error.localizedDescription
         }
     }
@@ -57,5 +96,6 @@ final class PasteLookupModel {
         input = ""
         credential = nil
         errorMessage = nil
+        encryptedBlob = nil
     }
 }

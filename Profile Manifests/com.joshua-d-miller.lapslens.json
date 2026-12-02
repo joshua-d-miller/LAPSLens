@@ -19,6 +19,13 @@
       "default": 60,
       "minimum": 0,
       "maximum": 3600
+    },
+    "DomainController": {
+      "title": "Domain controller",
+      "description": "FQDN of a domain controller LAPSLens asks for encrypted Windows LAPS keys (MS-GKDI over RPC: TCP 135 and the dynamic RPC range). Empty: the tech types one.",
+      "property_order": 15,
+      "type": "string",
+      "default": ""
     }
   }
 }

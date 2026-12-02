@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Settings keys and defaults. A configuration profile can force any of them;
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    DomainController for encrypted Windows LAPS.
+                        claude
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -29,6 +31,8 @@ enum PreferenceKey {
     static let clipboardClearSeconds = "ClipboardClearSeconds"
     /// Seconds before a revealed password is hidden again. 0 = never.
     static let autoHideSeconds = "AutoHideSeconds"
+    /// Domain controller (FQDN) asked for encrypted Windows LAPS keys. Empty = ask.
+    static let domainController = "DomainController"
 }
 
 enum PreferenceDefault {

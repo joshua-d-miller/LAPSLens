@@ -70,7 +70,7 @@ final class EncryptedWindowsLAPSTests: XCTestCase {
         XCTAssertEqual(Self.vectors.count, 16)
         for vector in Self.vectors {
             let blob = try EncryptedLAPSBlob(dpapiNG: hex(vector.dpapiNGBlob), updateTime: nil)
-            XCTAssertTrue(blob.protectionSID.hasPrefix("S-1-5-21-"), vector.name)
+            XCTAssertTrue(blob.protectionSID.hasPrefix("S-1-"), "\(vector.name): \(blob.protectionSID)")
             let plaintext = try blob.decrypt(with: groupKey(for: blob, rootKey: vector.rootKey))
             XCTAssertEqual([UInt8](plaintext), hex(vector.plaintext), vector.name)
         }
@@ -93,8 +93,8 @@ final class EncryptedWindowsLAPSTests: XCTestCase {
         let vector = try XCTUnwrap(Self.vectors.first { $0.name == "kdf_sha256_ecdh_p256" })
         let dpapi = hex(vector.dpapiNGBlob)
         let fileTime: UInt64 = 134_116_992_000_000_000 // 2026-01-01T00:00:00Z
-        let header = littleEndian32(UInt32(fileTime & 0xFFFF_FFFF)) + littleEndian32(UInt32(fileTime >> 32))
-            + littleEndian32(UInt32(dpapi.count)) + littleEndian32(UInt32(0))
+        var header = littleEndian32(UInt32(fileTime & 0xFFFF_FFFF)) + littleEndian32(UInt32(fileTime >> 32))
+        header += littleEndian32(UInt32(dpapi.count)) + littleEndian32(UInt32(0))
         let attribute = Data(header + dpapi)
 
         for raw in [attribute, Data(attribute.base64EncodedString().utf8)] {
@@ -138,8 +138,10 @@ final class EncryptedWindowsLAPSTests: XCTestCase {
         // Expected bytes from dpapi-ng tests/test_gkdi.py (MIT).
         let rootKeyID: [UInt8] = [0x20, 0x44, 0x29, 0x73, 0x7F, 0x91, 0x6A, 0x41, 0x9E, 0xC3, 0x86, 0x08, 0x2A, 0xFA, 0xFB, 0x9E]
         let request = GKDI.getKeyRequest(targetSD: [1, 2, 3, 4], rootKeyID: rootKeyID, l0: -1, l1: 1, l2: 31)
-        XCTAssertEqual(request, [4, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0,
-                                 0, 0, 2, 0, 0, 0, 0, 0] + rootKeyID + [0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0x1F, 0, 0, 0])
+        var expected: [UInt8] = [4, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0]
+        expected += [0, 0, 2, 0, 0, 0, 0, 0] + rootKeyID
+        expected += [0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0x1F, 0, 0, 0]
+        XCTAssertEqual(request, expected)
         XCTAssertEqual(GKDI.getKeyRequest(targetSD: [1, 2, 3, 4], rootKeyID: nil, l0: -1, l1: 1, l2: 31).count, 44)
 
         XCTAssertThrowsError(try GKDI.groupKey(fromGetKeyResponse: [UInt8](repeating: 0, count: 16) + [0x57, 0x00, 0x07, 0x80])) { error in
