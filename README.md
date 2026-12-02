@@ -32,6 +32,6 @@ open Apple/LAPSLens.xcodeproj
 Core tests: `cd LAPSCore && swift test`.
 
 ## Credits
-Created and maintained by Joshua D. Miller. LAPSLens started as *LAPS for macOS* at The Pennsylvania State University. Thank you to Penn State for the start, and to everyone who has helped since. See [docs/credits.md](docs/credits.md).
+Created and maintained by Joshua D. Miller. LAPSLens started as *LAPS for macOS* at The Pennsylvania State University. Thank you to Penn State for the start, and to everyone who has helped since. Encrypted Windows LAPS support stands on work by Jordan Borean (dpapi-ng), the impacket team, Adam Chester (xpn), Grzegorz Tworek and Michał Grzegorzewski; see [docs/credits.md](docs/credits.md).
 
 MIT License.

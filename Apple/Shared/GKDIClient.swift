@@ -25,6 +25,7 @@
 ===============================================================================
 */
 
+import Darwin
 import Foundation
 import GSS
 import LAPSCore
@@ -187,6 +188,7 @@ final class GSSContext: @unchecked Sendable {
         var minor: OM_uint32 = 0
         var output = gss_buffer_desc(length: 0, value: nil)
         var inputBytes = input ?? []
+        guard let target else { throw ClientError("Bad domain controller name.") }
         let major = inputBytes.withUnsafeMutableBytes { bytes in
             var inputBuffer = gss_buffer_desc(length: bytes.count, value: bytes.baseAddress)
             return withUnsafeMutablePointer(to: &inputBuffer) { pointer in
@@ -205,30 +207,32 @@ final class GSSContext: @unchecked Sendable {
         var minor: OM_uint32 = 0
         var iov = [gss_iov_buffer_desc(type: Self.iovData, buffer: gss_buffer_desc(length: stubLength, value: nil)),
                    gss_iov_buffer_desc(type: Self.iovHeader, buffer: gss_buffer_desc(length: 0, value: nil))]
-        let major = gss_wrap_iov_length(&minor, context, 1, 0, nil, &iov, Int32(iov.count))
+        let major = try Self.iov(Self.wrapIOVLength, "gss_wrap_iov_length")(&minor, context, 1, 0, nil, &iov, Int32(iov.count))
         try Self.check(major, "Couldn't size the sealed request")
         return iov[1].buffer.length
     }
 
     /// Encrypts the stub in place and writes the signature after the sec trailer.
     func seal(_ pdu: inout [UInt8], stub: Range<Int>, trailer: Range<Int>, signHeader: Bool) throws {
+        let wrap = try Self.iov(Self.wrapIOV, "gss_wrap_iov")
         var minor: OM_uint32 = 0
         var state: Int32 = 0
         let major = pdu.withUnsafeMutableBytes { bytes in
             var iov = Self.buffers(bytes, stub: stub, trailer: trailer, signature: trailer.upperBound..<bytes.count, signHeader: signHeader)
-            return gss_wrap_iov(&minor, context, 1, 0, &state, &iov, Int32(iov.count))
+            return wrap(&minor, context, 1, 0, &state, &iov, Int32(iov.count))
         }
         try Self.check(major, "Couldn't seal the request")
     }
 
     /// Verifies and decrypts a response's stub in place.
     func unseal(_ pdu: inout [UInt8], stub: Range<Int>, trailer: Range<Int>, signature: Range<Int>, signHeader: Bool) throws {
+        let unwrap = try Self.iov(Self.unwrapIOV, "gss_unwrap_iov")
         var minor: OM_uint32 = 0
         var state: Int32 = 0
         var qop: gss_qop_t = 0
         let major = pdu.withUnsafeMutableBytes { bytes in
             var iov = Self.buffers(bytes, stub: stub, trailer: trailer, signature: signature, signHeader: signHeader)
-            return gss_unwrap_iov(&minor, context, &state, &qop, &iov, Int32(iov.count))
+            return unwrap(&minor, context, &state, &qop, &iov, Int32(iov.count))
         }
         try Self.check(major, "The domain controller's reply failed its integrity check")
     }
@@ -245,6 +249,28 @@ final class GSSContext: @unchecked Sendable {
             iov.insert(buffer(iovSignOnly, trailer), at: 2)
         }
         return iov
+    }
+
+    // GSS.framework (Heimdal) implements the IOV calls DCE RPC sealing needs,
+    // but the macOS SDK headers don't declare them, so look them up at run time.
+    private typealias WrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, Int32, gss_qop_t,
+                                                UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
+    private typealias UnwrapIOV = @convention(c) (UnsafeMutablePointer<OM_uint32>?, gss_ctx_id_t?, UnsafeMutablePointer<Int32>?,
+                                                  UnsafeMutablePointer<gss_qop_t>?, UnsafeMutablePointer<gss_iov_buffer_desc>?, Int32) -> OM_uint32
+    nonisolated(unsafe) private static let wrapIOV: WrapIOV? = symbol("gss_wrap_iov")
+    nonisolated(unsafe) private static let wrapIOVLength: WrapIOV? = symbol("gss_wrap_iov_length")
+    nonisolated(unsafe) private static let unwrapIOV: UnwrapIOV? = symbol("gss_unwrap_iov")
+
+    private static func symbol<T>(_ name: String) -> T? {
+        guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil } // RTLD_DEFAULT
+        return unsafeBitCast(address, to: T.self)
+    }
+
+    private static func iov<T>(_ function: T?, _ name: String) throws -> T {
+        guard let function else {
+            throw ClientError("This version of macOS doesn't provide \(name), which decrypting needs. Please report it with your macOS version.")
+        }
+        return function
     }
 
     private static func check(_ major: OM_uint32, _ message: String) throws {

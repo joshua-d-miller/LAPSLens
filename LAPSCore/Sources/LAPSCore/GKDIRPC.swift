@@ -13,7 +13,8 @@
      security trailer, request / response with packet-privacy placeholders
      and the verification trailer, faults, and the endpoint mapper's
      ept_map that finds the GKDI port. Bytes only: the app sends them and
-     seals / unseals the stub with Kerberos (GSS).
+     seals / unseals the stub with Kerberos (GSS). Cross-checked against
+     dpapi-ng's RPC client (MIT); see docs/credits.md.
 ===============================================================================
  CHANGELOG
 ===============================================================================

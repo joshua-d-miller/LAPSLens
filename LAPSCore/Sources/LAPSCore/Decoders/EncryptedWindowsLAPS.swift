@@ -14,7 +14,9 @@
      controller returns for the signed-in tech, derives the KEK (SP800-108,
      DH / ECDH + SP800-56A), unwraps the content key and opens AES-256-GCM.
      Written from [MS-GKDI] and [MS-ADA2] 2.66, cross-checked against
-     dpapi-ng (MIT, Jordan Borean) and impacket. No networking here.
+     dpapi-ng (MIT, Jordan Borean), impacket and xpn's "LAPSv2
+     Internals"; the public-key KEK step was found by G. Tworek and
+     M. Grzegorzewski (via dpapi-ng). See docs/credits.md. No networking.
 ===============================================================================
  CHANGELOG
 ===============================================================================
