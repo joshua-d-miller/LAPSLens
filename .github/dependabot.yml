@@ -1,3 +1,5 @@
+# Keeps the actions in .github/workflows (checkout, CodeQL) up to date
+# with monthly pull requests.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -6,4 +8,4 @@ updates:
       interval: monthly
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
