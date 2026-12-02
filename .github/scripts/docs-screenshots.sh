@@ -57,16 +57,22 @@ type_into() {
     end tell"
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
-# press <title>: clicks the button or toggle with that title.
+# press <title>: presses the button or toggle with that title. AXPress, not
+# click: a SwiftUI toggle styled as a button ignores a synthesized click.
 press() {
-    ui "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
+    local found
+    found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
         repeat with e in (get entire contents of window 1)
-            if (role of e is in {\"AXButton\", \"AXCheckBox\"}) and (title of e is \"$1\" or description of e is \"$1\") then
-                click e
-                exit repeat
-            end if
+            try
+                if (role of e is in {\"AXButton\", \"AXCheckBox\"}) and (title of e is \"$1\" or description of e is \"$1\") then
+                    perform action \"AXPress\" of e
+                    return \"yes\"
+                end if
+            end try
         end repeat
-    end tell"
+        return \"no\"
+    end tell")
+    [ "$found" = "yes" ] || echo "::warning::no control titled '$1'"
 }
 close_window() { ui 'tell application "System Events" to keystroke "w" using command down'; sleep 1; }
 
@@ -99,6 +105,7 @@ wait_for 10 ax_has "Windows LAPS (JSON)" || echo "::warning::value not decoded"
 sleep 1
 shot_window paste-result
 press "Phonetic"
+wait_for 10 ax_has "KILO · papa" || echo "::warning::phonetic spelling not shown"
 sleep 1
 shot_window paste-phonetic
 
@@ -112,7 +119,7 @@ print(base64.b64encode(header + blob).decode())
 PY
 )
 paste_and_read "$ENCRYPTED"
-wait_for 10 ax_has "Decrypt" || echo "::warning::encrypted value not recognised"
+wait_for 10 ax_has "Uses your Kerberos ticket" || echo "::warning::encrypted value not recognised"
 sleep 1
 shot_window paste-encrypted
 close_window
