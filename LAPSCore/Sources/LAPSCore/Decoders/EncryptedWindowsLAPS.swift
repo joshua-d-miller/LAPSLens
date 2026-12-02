@@ -391,7 +391,7 @@ enum GKDI {
         let ownerOffset = UInt32(20 + dacl.count), groupOffset = ownerOffset + UInt32(system.count)
         return [1, 0] + littleEndian16(0x8004) // self-relative, DACL present
             + littleEndian32(ownerOffset) + littleEndian32(groupOffset)
-            + littleEndian32(0) + littleEndian32(20) // no SACL; DACL right after the header
+            + littleEndian32(UInt32(0)) + littleEndian32(UInt32(20)) // no SACL; DACL right after the header
             + dacl + system + system
     }
 
