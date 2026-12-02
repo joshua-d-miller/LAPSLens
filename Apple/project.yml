@@ -47,6 +47,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Empty normally; docs.yml sets LAPSLENS_CONDITIONS=DOCS_SCREENSHOTS. A
+        # command-line SWIFT_ACTIVE_COMPILATION_CONDITIONS would also replace the packages' own.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(LAPSLENS_CONDITIONS)"
 
 schemes:
   LAPSLens:

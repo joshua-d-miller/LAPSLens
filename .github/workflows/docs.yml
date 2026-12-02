@@ -62,7 +62,7 @@ jobs:
             -project Apple/LAPSLens.xcodeproj -scheme LAPSLens -configuration Release \
             -derivedDataPath build/dd -destination 'generic/platform=macOS' \
             -skipPackagePluginValidation ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DOCS_SCREENSHOTS \
+            CODE_SIGNING_ALLOWED=NO LAPSLENS_CONDITIONS=DOCS_SCREENSHOTS \
             > xcodebuild.log 2>&1 || { tail -80 xcodebuild.log; exit 1; }
           codesign --force --deep --sign - build/dd/Build/Products/Release/LAPSLens.app
       - name: Take the screenshots
