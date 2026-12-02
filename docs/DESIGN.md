@@ -119,12 +119,13 @@ Sign-in: delegated OAuth (MSAL, auth code + PKCE) as the admin, using the org's 
 | Target | Status | Notes |
 |---|---|---|
 | **Windows LAPS in Entra** | Feasible (documented) | Graph `deviceLocalCredentials`; delegated `DeviceLocalCredential.Read.All` (+ `Device.Read.All` to resolve names). Returns JSON with base64 password. Lets a Mac helpdesk tech read Windows PCs' passwords too. |
-| **Intune macOS built-in LAPS** (ADE-only, GA July 2025) | Verify | Shown in Intune admin center → device → Passwords and keys; requires Intune RBAC "Enrollment programs → View macOS admin password". Need to find whether Graph exposes it (likely beta endpoint) — capture the admin center's network calls on a test tenant. If not exposed → not supported, say so in UI. |
+| **Intune macOS built-in LAPS** (ADE-only, GA July 2025) | Verify | Shown in Intune admin center → device → Passwords and keys; requires Intune RBAC "Enrollment programs → View macOS admin password". Graph: the documented beta call reportedly returns only rotation metadata; another beta call reportedly returns the password — confirm on a test tenant ([research](research/mdm-laps-sources.md)). If not exposed → not supported, say so in UI. |
 | **Intune custom attribute** (macOSLAPS or other script LAPS) | Verify | Custom attribute script run results via Graph (beta `deviceCustomAttributeShellScripts/{id}/deviceRunStates` — verify). Check size limits for CMS blobs. |
 
 Phase 1 ships whichever of these are confirmed; anything unconfirmed moves to "later" without blocking Jamf/AD.
 
 ## Phase 2: Custom source (other MDMs)
+Sized by [research/mdm-laps-sources.md](research/mdm-laps-sources.md): every MDM's LAPS API returns plaintext, so the work is auth, a two-step device lookup, a JSON path, and warning when viewing schedules a rotation (Workspace ONE, Iru, Hexnode, Jamf).
 A generic REST source configured entirely by profile/settings, so Iru, Mosyle, WS1, Addigy, Kandji-era setups, Key Vault-based scripts, etc. work without code changes:
 - **Auth:** none / static header (API key/bearer) / OAuth2 client credentials (token URL, client ID; secret via AutoFill) / basic.
 - **Lookup:** URL template with `{name}` / `{serial}` placeholders; optional two-step (search request → ID → password request).
