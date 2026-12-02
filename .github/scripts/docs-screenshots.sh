@@ -57,8 +57,8 @@ type_into() {
     end tell"
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
-# press <label>: presses the control with that label, whatever role SwiftUI
-# gave it (a button-styled toggle isn't always AXCheckBox). AXPress, not click.
+# press <label>: presses the control whose AXTitle or AXDescription is <label>
+# (System Events' "description" is the role description). AXPress, not click.
 press() {
     local found
     found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
@@ -67,11 +67,11 @@ press() {
                 if role of e is not \"AXStaticText\" then
                     set t to \"\"
                     try
-                        set t to (title of e as text)
+                        set t to (value of attribute \"AXTitle\" of e as text)
                     end try
                     set d to \"\"
                     try
-                        set d to (description of e as text)
+                        set d to (value of attribute \"AXDescription\" of e as text)
                     end try
                     if t is \"$1\" or d is \"$1\" then
                         perform action \"AXPress\" of e
