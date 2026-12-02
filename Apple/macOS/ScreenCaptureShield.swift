@@ -47,7 +47,9 @@ struct ScreenCaptureShield: NSViewRepresentable {
         /// Applies to the window this view was just added to.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            #if !DOCS_SCREENSHOTS // only docs.yml's unsigned screenshot build sets it
             window?.sharingType = .none
+            #endif
         }
     }
 }

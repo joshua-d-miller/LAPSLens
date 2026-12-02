@@ -1,0 +1,113 @@
+name: Docs
+
+# Builds the documentation site from docs/ with Zensical and publishes it to
+# GitHub Pages: https://joshua-d-miller.com/LAPSLens/
+#
+# Every run checks that docs/settings.md matches the profile manifest and
+# that the site builds without warnings (broken links, missing anchors).
+# Pushes to main publish; pull requests only check.
+#
+# One-time setup in the repository: Settings → Pages → Source: GitHub
+# Actions. The site then appears under joshua-d-miller.com/LAPSLens/, since
+# the user site's custom domain covers project sites.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'zensical.toml'
+      - 'Profile Manifests/**'
+      - '.github/scripts/gen-settings-doc.py'
+      - '.github/scripts/docs-screenshots.sh'
+      - '.github/scripts/lib-ui.sh'
+      - '.github/workflows/docs.yml'
+      - 'Apple/**'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'zensical.toml'
+      - 'Profile Manifests/**'
+      - '.github/scripts/gen-settings-doc.py'
+      - '.github/scripts/docs-screenshots.sh'
+      - '.github/scripts/lib-ui.sh'
+      - '.github/workflows/docs.yml'
+      - 'Apple/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # The screenshots on the site, taken fresh each build from an unsigned app
+  # built with DOCS_SCREENSHOTS, which leaves its windows capturable. That
+  # build is never published; the released app stays hidden from capture
+  # (ui-test.sh in build.yml checks it).
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the screenshot app
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --spec Apple/project.yml
+          xcodebuild build \
+            -project Apple/LAPSLens.xcodeproj -scheme LAPSLens -configuration Release \
+            -derivedDataPath build/dd -destination 'generic/platform=macOS' \
+            -skipPackagePluginValidation ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DOCS_SCREENSHOTS \
+            > xcodebuild.log 2>&1 || { tail -80 xcodebuild.log; exit 1; }
+          codesign --force --deep --sign - build/dd/Build/Products/Release/LAPSLens.app
+      - name: Take the screenshots
+        run: sudo bash .github/scripts/docs-screenshots.sh build/dd/Build/Products/Release/LAPSLens.app "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs-screenshots
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: error
+
+  build:
+    needs: screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-screenshots
+          path: docs/images/screens
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - name: Settings page matches the profile manifest
+        run: python3 .github/scripts/gen-settings-doc.py --check
+      - name: Build the site
+        run: |
+          pip install zensical
+          zensical build --clean --strict
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
+        id: deployment

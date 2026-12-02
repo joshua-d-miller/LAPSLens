@@ -22,7 +22,7 @@
     },
     "DomainController": {
       "title": "Domain controller",
-      "description": "FQDN of a domain controller LAPSLens asks for encrypted Windows LAPS keys (MS-GKDI over RPC: TCP 135 and the dynamic RPC range). Empty: the tech types one.",
+      "description": "FQDN of the domain controller LAPSLens reads LAPS passwords from (LDAPS, TCP 636) and asks for encrypted Windows LAPS keys (MS-GKDI over RPC: TCP 135 and the dynamic RPC range). Empty: the tech types one.",
       "property_order": 15,
       "type": "string",
       "default": ""

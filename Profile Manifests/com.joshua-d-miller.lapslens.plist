@@ -144,7 +144,7 @@
 			<key>pfm_default</key>
 			<string></string>
 			<key>pfm_description</key>
-			<string>FQDN of a domain controller LAPSLens asks for encrypted Windows LAPS keys (MS-GKDI over RPC: TCP 135 and the dynamic RPC range). Empty: the tech types one.</string>
+			<string>FQDN of the domain controller LAPSLens reads LAPS passwords from (LDAPS, TCP 636) and asks for encrypted Windows LAPS keys (MS-GKDI over RPC: TCP 135 and the dynamic RPC range). Empty: the tech types one.</string>
 			<key>pfm_name</key>
 			<string>DomainController</string>
 			<key>pfm_title</key>
