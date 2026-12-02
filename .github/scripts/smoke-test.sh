@@ -99,7 +99,8 @@ fi
 cat > /tmp/gssiov.swift <<'SWIFT'
 import Darwin
 _ = dlopen("/System/Library/Frameworks/GSS.framework/GSS", RTLD_NOW)
-let missing = ["gss_wrap_iov", "gss_unwrap_iov", "gss_wrap_iov_length"].filter { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) == nil }
+let names: [String] = ["gss_wrap_iov", "gss_unwrap_iov", "gss_wrap_iov_length"]
+let missing = names.filter { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) == nil }
 print(missing.joined(separator: " "))
 SWIFT
 if xcrun swiftc -O /tmp/gssiov.swift -o /tmp/gssiov > /tmp/gssiov.log 2>&1; then

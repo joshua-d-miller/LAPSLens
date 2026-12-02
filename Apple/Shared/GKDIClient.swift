@@ -88,17 +88,19 @@ struct ClientError: LocalizedError {
 
 // MARK: - TCP
 
-/// One TCP connection exchanging whole PDUs.
-final class RPCConnection: @unchecked Sendable {
+/// One TCP (or TLS, for LDAPS) connection: whole RPC PDUs, or raw bytes for LDAP.
+final class RPCConnection: LDAPTransport, @unchecked Sendable {
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "LAPSLens.rpc")
 
     private init(_ connection: NWConnection) { self.connection = connection }
 
-    static func open(host: String, port: UInt16) async throws -> RPCConnection {
+    static func open(host: String, port: UInt16, tls: Bool = false) async throws -> RPCConnection {
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 10
-        let rpc = RPCConnection(NWConnection(host: .init(host), port: .init(rawValue: port)!, using: NWParameters(tls: nil, tcp: tcp)))
+        // TLS uses the system trust store, so the org's AD certificate authority must be trusted (usually by profile).
+        let parameters = NWParameters(tls: tls ? NWProtocolTLS.Options() : nil, tcp: tcp)
+        let rpc = RPCConnection(NWConnection(host: .init(host), port: .init(rawValue: port)!, using: parameters))
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             nonisolated(unsafe) var resumed = false // only touched on rpc.queue
             rpc.connection.stateUpdateHandler = { state in
@@ -121,13 +123,17 @@ final class RPCConnection: @unchecked Sendable {
 
     func close() { connection.cancel() }
 
-    /// Sends a PDU and returns the reply PDU (single fragment).
-    func exchange(_ pdu: [UInt8]) async throws -> [UInt8] {
+    func send(_ bytes: [UInt8]) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            connection.send(content: Data(pdu), completion: .contentProcessed { error in
+            connection.send(content: Data(bytes), completion: .contentProcessed { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }
             })
         }
+    }
+
+    /// Sends a PDU and returns the reply PDU (single fragment).
+    func exchange(_ pdu: [UInt8]) async throws -> [UInt8] {
+        try await send(pdu)
         let header = try await receive(16)
         let length = try DCERPC.header(header).fragmentLength
         guard length >= 16 else { throw ClientError("Bad RPC reply.") }
@@ -137,7 +143,7 @@ final class RPCConnection: @unchecked Sendable {
         return header + rest
     }
 
-    private func receive(_ count: Int) async throws -> [UInt8] {
+    func receive(_ count: Int) async throws -> [UInt8] {
         guard count > 0 else { return [] }
         return try await withCheckedThrowingContinuation { continuation in
             connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in

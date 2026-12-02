@@ -1,6 +1,6 @@
 /*
 ===============================================================================
- LAPSLens | App | ContentView.swift
+ LAPSLens | App | PasteView.swift
 ===============================================================================
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
@@ -8,13 +8,16 @@
  Updated:   2026-12-02
 
  Purpose:
-     The main window. Starts with the Paste source; AD, Jamf and Entra join it
-     in a sidebar.
+     Edit → Decode Pasted Value…: decode a value copied from any console
+     (an MDM without an API, an encrypted Windows LAPS blob from
+     PowerShell, a value someone sent). The main window is SearchView.
 ===============================================================================
  CHANGELOG
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Moved from the main window to its own
+                        claude    window (Edit → Decode Pasted Value…).
  3.0.0     2026-12-02   joshua    Domain controller field and Decrypt for
                         claude    encrypted Windows LAPS.
  3.0.0     2026-11-23   joshua    New file.
@@ -25,9 +28,8 @@
 import SwiftUI
 import LAPSCore
 
-/// Main window. Phase 1 starts with the Paste source; AD, Jamf and Entra
-/// sources will join it in a sidebar.
-struct ContentView: View {
+/// Decode a pasted value.
+struct PasteView: View {
     @State private var model = PasteLookupModel()
 
     var body: some View {

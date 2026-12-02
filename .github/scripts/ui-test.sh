@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Drives LAPSLens the way a tech uses it, on a runner with a signed-in
@@ -29,6 +29,9 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Main window is the computer search; Paste
+                        claude    opens with ⇧⌘V; every window checked for
+                                  capture exclusion.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -161,9 +164,17 @@ as_gui open -a "$APP"
 wait_for 20 has_window && pass "window on screen" || { fail "no window"; as_gui /tmp/wininfo | sed 's/^/    /'; }
 shot 01-launched
 
-sharing=$(window_line | cut -f6)
-[ "$sharing" = "0" ] && pass "window excluded from screen capture (sharing state none)" \
-    || fail "window sharing state is '$sharing', expected 0 (none)"
+wait_for 10 ax_has "Look up a computer" && pass "main window is the computer search" || fail "search window missing"
+
+# Paste lives in its own window: Edit → Decode Pasted Value… (⇧⌘V).
+ui "tell application id \"$BUNDLE_ID\" to activate"
+ui 'tell application "System Events" to keystroke "v" using {command down, shift down}'
+wait_for 10 ax_has "Paste a LAPS value" && pass "Edit → Decode Pasted Value… opens the paste window" || fail "paste window didn't open"
+
+# Every window of the app is kept out of screen capture.
+sharing=$(as_gui /tmp/wininfo | awk -F'\t' -v p="$(app_pid)" '$3==p && $2==0 && $4>100 {print $6}' | sort -u | tr '\n' ' ')
+[ "$sharing" = "0 " ] && pass "all windows excluded from screen capture (sharing state none)" \
+    || fail "window sharing states are '$sharing', expected only 0 (none)"
 
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: #
 ### ----------------------------- ###
