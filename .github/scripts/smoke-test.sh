@@ -102,12 +102,12 @@ _ = dlopen("/System/Library/Frameworks/GSS.framework/GSS", RTLD_NOW)
 let missing = ["gss_wrap_iov", "gss_unwrap_iov", "gss_wrap_iov_length"].filter { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) == nil }
 print(missing.joined(separator: " "))
 SWIFT
-if swiftc -O /tmp/gssiov.swift -o /tmp/gssiov 2>/dev/null; then
+if xcrun swiftc -O /tmp/gssiov.swift -o /tmp/gssiov > /tmp/gssiov.log 2>&1; then
     missing=$(/tmp/gssiov)
     [ -z "$missing" ] && pass "GSS.framework exports gss_wrap_iov, gss_unwrap_iov, gss_wrap_iov_length" \
         || fail "GSS.framework is missing: $missing (encrypted Windows LAPS can't seal RPC)"
 else
-    echo "::notice::no Swift compiler on this runner; GSS IOV check skipped"
+    fail "couldn't compile the GSS IOV check:"; sed 's/^/    /' /tmp/gssiov.log | tail -15
 fi
 
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: #
