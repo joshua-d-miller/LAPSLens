@@ -31,8 +31,14 @@ import BigInt
 import Crypto
 import Foundation
 
-// MARK: - Encrypted blob
-
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ----------------------- //
+// | The encrypted value | //
+// ----------------------- //
+// msLAPS-EncryptedPassword: a 16-byte header (update time, length, flags),  //
+// then a DPAPI-NG CMS EnvelopedData whose ciphertext follows the DER.       //
+// Parsing, the GetKey request it needs, and decryption once the DC's key is //
+// in hand.                                                                  //
 /// A parsed `msLAPS-EncryptedPassword` value.
 public struct EncryptedLAPSBlob: Sendable {
     /// When the device set this password (from the attribute's header).
@@ -162,8 +168,13 @@ public struct EncryptedLAPSBlob: Sendable {
     }
 }
 
-// MARK: - MS-GKDI structures
-
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------------------- //
+// | MS-GKDI structures | //
+// ---------------------- //
+// The key identifier inside the blob, and the group key envelope a domain   //
+// controller returns ([MS-GKDI] 2.2.4), with the key derivation from one to //
+// the other.                                                                //
 /// The key identifier inside a DPAPI-NG blob (which root key / L0-L1-L2
 /// key encrypted it, and for public-key blobs the encryptor's public key).
 public struct GKDIKeyIdentifier: Sendable, Equatable {
@@ -176,6 +187,7 @@ public struct GKDIKeyIdentifier: Sendable, Equatable {
     public let forestName: String
     var isPublicKey: Bool { flags & 1 != 0 }
 
+    /// Parses a key identifier ([MS-GKDI] 2.2.4 layout).
     init(_ bytes: [UInt8]) throws {
         var r = LittleEndianReader(bytes)
         _ = try r.u32() // version
@@ -259,6 +271,7 @@ public struct GroupKeyEnvelope: Sendable {
     }
 }
 
+/// Building envelopes from bytes.
 extension GroupKeyEnvelope {
     /// From the stub of a GetKey response; a failing HRESULT becomes an error.
     public init(getKeyResponse stub: Data) throws {
@@ -286,8 +299,14 @@ extension GroupKeyEnvelope {
     }
 }
 
-// MARK: - Crypto and NDR helpers
-
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------ //
+// | Crypto and NDR | //
+// ------------------ //
+// The KDFs, key agreement, the target security descriptor and GetKey's NDR  //
+// stub. Every algorithm is in [MS-GKDI] except the SP800-56A step, found by //
+// others (see docs/credits.md).                                             //
+/// The hash a root key's KDF parameters name.
 enum KDSHash {
     case sha1, sha256, sha384, sha512
 
@@ -303,6 +322,7 @@ enum KDSHash {
         }
     }
 
+    /// HMAC with this hash.
     func hmac(key: [UInt8], data: [UInt8]) -> [UInt8] {
         let key = SymmetricKey(data: key)
         switch self {
@@ -313,6 +333,7 @@ enum KDSHash {
         }
     }
 
+    /// A digest with this hash.
     func hash(_ data: [UInt8]) -> [UInt8] {
         switch self {
         case .sha1: return Array(Insecure.SHA1.hash(data: data))
@@ -323,6 +344,7 @@ enum KDSHash {
     }
 }
 
+/// MS-GKDI constants and algorithms.
 enum GKDI {
     static let magic: [UInt8] = Array("KDSK".utf8)
     static let label = utf16z("KDS service")
@@ -343,6 +365,7 @@ enum GKDI {
         hash.hash(bigEndian32(1) + shared + otherInfo)
     }
 
+    /// KDF context for a key in the tree: root key ID, then L0, L1, L2 (little-endian).
     static func context(_ rootKeyID: [UInt8], _ l0: Int32, _ l1: Int32, _ l2: Int32) -> [UInt8] {
         rootKeyID + littleEndian32(l0) + littleEndian32(l1) + littleEndian32(l2)
     }
@@ -403,12 +426,14 @@ enum GKDI {
         return sd + dacl + system + system
     }
 
+    /// An ACCESS_ALLOWED ACE for `sid`.
     static func ace(_ sid: String, mask: UInt32) throws -> [UInt8] {
         let bytes = try sidBytes(sid)
         let header: [UInt8] = [0, 0] + littleEndian16(UInt16(8 + bytes.count))
         return header + littleEndian32(mask) + bytes
     }
 
+    /// A SID string (S-1-5-21-…) in binary: revision, count, 48-bit authority, sub-authorities.
     static func sidBytes(_ sid: String) throws -> [UInt8] {
         let parts = sid.split(separator: "-")
         guard parts.count >= 4, parts.count <= 18, parts[0] == "S",
@@ -454,6 +479,13 @@ enum GKDI {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------------------------- //
+// | Readers and byte helpers | //
+// ---------------------------- //
+// Bounds-checked readers for DER and little-endian structures (both throw   //
+// on truncated input from the DC or the blob), and the byte-order helpers   //
+// the rest of LAPSCore uses.                                                //
 /// DER content bytes of the OIDs we check.
 enum OID {
     static let envelopedData: [UInt8] = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03] // 1.2.840.113549.1.7.3
@@ -467,10 +499,12 @@ enum OID {
 struct DERReader {
     let bytes: [UInt8]
     var index = 0
+    /// A reader positioned at the first byte.
     init(_ bytes: [UInt8]) { self.bytes = bytes }
     var atEnd: Bool { index >= bytes.count }
     var peekTag: UInt8? { atEnd ? nil : bytes[index] }
 
+    /// The content of the next TLV, which must have `tag`.
     mutating func read(_ tag: UInt8) throws -> [UInt8] {
         guard index + 2 <= bytes.count, bytes[index] == tag else { throw malformed("Unexpected structure in the encrypted value.") }
         var length = Int(bytes[index + 1]), start = index + 2
@@ -486,29 +520,38 @@ struct DERReader {
     }
 }
 
+/// Reads little-endian fields in order; throws on truncated input.
 struct LittleEndianReader {
     let storage: [UInt8]
     var index = 0
+    /// A reader positioned at the first byte.
     init(_ bytes: [UInt8]) { storage = bytes }
 
+    /// The next `count` bytes.
     mutating func bytes(_ count: Int) throws -> [UInt8] {
         guard count >= 0, index + count <= storage.count else { throw malformed("Truncated encrypted-password structure.") }
         defer { index += count }
         return Array(storage[index..<index + count])
     }
+    /// The next unsigned 32-bit value.
     mutating func u32() throws -> UInt32 {
         try bytes(4).reversed().reduce(0) { $0 << 8 | UInt32($1) }
     }
+    /// The next signed 32-bit value.
     mutating func i32() throws -> Int32 { Int32(bitPattern: try u32()) }
 }
 
+/// An error for a value that isn't valid encrypted Windows LAPS.
 private func malformed(_ reason: String) -> LAPSDecodeError { .malformed(.windowsLAPSEncrypted, reason: reason) }
+/// `string` as NUL-terminated UTF-16LE, the way MS-GKDI labels are spelled.
 func utf16z(_ string: String) -> [UInt8] { (string + "\0").utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } }
+/// UTF-16LE bytes as a string, trailing NULs dropped.
 private func utf16String(_ bytes: [UInt8]) -> String {
     var units = stride(from: 0, to: bytes.count - 1, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }
     while units.last == 0 { units.removeLast() }
     return String(decoding: units, as: UTF16.self)
 }
+/// Byte-order helpers.
 func bigEndian32(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }
 private func bigEndian64(_ value: UInt64) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }
 func littleEndian16(_ value: UInt16) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }

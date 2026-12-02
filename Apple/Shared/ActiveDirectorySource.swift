@@ -25,7 +25,15 @@
 import Foundation
 import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Active Directory | //
+// -------------------- //
+// LDAPS bind as the tech, find the computer by name, read the best LAPS     //
+// value, and decrypt it with the DC's key if it's encrypted.                //
+/// The Active Directory source.
 enum ActiveDirectorySource {
+    /// The LAPS credential for `computer`, read from `domainController` signed in as `user`.
     static func lookUp(computer: String, domainController: String, user: String, password: String) async throws -> LAPSCredential {
         // shortcut: one configured DC; add DNS SRV discovery (_ldap._tcp.dc._msdcs.<domain>) when there's a domain setting.
         let connection = try await RPCConnection.open(host: domainController, port: 636, tls: true)

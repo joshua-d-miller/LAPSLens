@@ -24,13 +24,24 @@
 
 import Foundation
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------------- //
+// | LAPS attributes in AD | //
+// ------------------------- //
+// Which attributes to ask for, and which one wins: Windows LAPS encrypted,  //
+// then Windows LAPS JSON, then legacy Microsoft LAPS, each with its         //
+// expiration.                                                               //
+/// Reads LAPS values from an AD computer entry.
 public enum ActiveDirectoryLAPS {
+    /// Every LAPS attribute LAPSLens reads.
     public static let attributes = [
         "msLAPS-EncryptedPassword", "msLAPS-Password", "msLAPS-PasswordExpirationTime",
         "ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime"
     ]
 
+    /// What a computer entry holds.
     public enum Value: Sendable {
+        /// Readable now.
         case credential(LAPSCredential)
         /// Needs the key from a domain controller (GKDIClient), then `blob.credential(with:)`.
         case encrypted(EncryptedLAPSBlob, expiration: Date?)

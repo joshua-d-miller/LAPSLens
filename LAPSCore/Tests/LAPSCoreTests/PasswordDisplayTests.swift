@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Password grouping and character kinds.
@@ -14,6 +14,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -23,6 +25,11 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Password display | //
+// -------------------- //
+// Groups of four with stable ids, and character kinds.                      //
 final class PasswordDisplayTests: XCTestCase {
     func testGroupsOfFour() {
         let groups = PasswordDisplay.groups("abcdefghij")

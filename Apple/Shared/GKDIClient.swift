@@ -33,6 +33,15 @@ import GSS
 import LAPSCore
 import Network
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// --------------- //
+// | Key request | //
+// --------------- //
+// Asks the DC for an encrypted password's key, signed in as the tech with   //
+// Kerberos: ept_map on 135 for the port, a Kerberos bind, then GetKey       //
+// sealed with packet privacy. Fails closed at every step                    //
+// (docs/research/encrypted-windows-laps.md).                                //
+/// MS-GKDI GetKey from macOS.
 enum GKDIClient {
     /// The group key envelope for `blob`, from `domainController` (its FQDN, for Kerberos).
     static func groupKey(for blob: EncryptedLAPSBlob, domainController: String) async throws -> GroupKeyEnvelope {
@@ -88,20 +97,28 @@ enum GKDIClient {
     }
 }
 
+/// An error with a message written for the tech.
 struct ClientError: LocalizedError {
     let errorDescription: String?
+    /// An error showing `message`.
     init(_ message: String) { errorDescription = message }
 }
 
-// MARK: - TCP
-
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------- //
+// | Connection | //
+// -------------- //
+// One TCP connection (TLS for LDAPS) on Network.framework: whole RPC PDUs   //
+// for GetKey, raw bytes for LDAP.                                           //
 /// One TCP (or TLS, for LDAPS) connection: whole RPC PDUs, or raw bytes for LDAP.
 final class RPCConnection: LDAPTransport, @unchecked Sendable {
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "LAPSLens.rpc")
 
+    /// Wraps a connection that hasn't started.
     private init(_ connection: NWConnection) { self.connection = connection }
 
+    /// Connects to `host`:`port` (10 s timeout); with `tls`, verifies the server's certificate and name.
     static func open(host: String, port: UInt16, tls: Bool = false) async throws -> RPCConnection {
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 10
@@ -128,8 +145,10 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
         return rpc
     }
 
+    /// Closes the connection.
     func close() { connection.cancel() }
 
+    /// Sends `bytes` and waits until the system has taken them.
     func send(_ bytes: [UInt8]) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: Data(bytes), completion: .contentProcessed { error in
@@ -150,6 +169,7 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
         return header + rest
     }
 
+    /// Exactly `count` bytes, or an error if the peer closes first.
     func receive(_ count: Int) async throws -> [UInt8] {
         guard count > 0 else { return [] }
         return try await withCheckedThrowingContinuation { continuation in
@@ -166,11 +186,18 @@ final class RPCConnection: LDAPTransport, @unchecked Sendable {
     }
 }
 
-// MARK: - Kerberos (GSS-API, SPNEGO, DCE style)
-
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------ //
+// | Kerberos | //
+// ------------ //
+// The tech's Kerberos ticket through public GSS-API calls: SPNEGO in DCE    //
+// style with mutual authentication, then gss_wrap / gss_unwrap for packet   //
+// privacy. Anything weaker than Kerberos with encryption is refused.        //
 /// A GSS security context to the DC, using the user's Kerberos ticket.
 final class GSSContext: @unchecked Sendable {
+    /// The security context, once the handshake starts.
     private var context: gss_ctx_id_t?
+    /// The DC's service name, host@<fqdn>.
     private var target: gss_name_t?
 
     // OIDs as DER content, so no C globals are touched.
@@ -183,6 +210,7 @@ final class GSSContext: @unchecked Sendable {
 
     private static let flags: OM_uint32 = 0x02 | 0x04 | 0x08 | 0x10 | 0x20 | 0x1000 // mutual, replay, sequence, conf, integ, DCE style
 
+    /// A context for `service` ("host@dc01.corp.example.com").
     init(service: String) throws {
         var minor: OM_uint32 = 0
         var name = Array(service.utf8)
@@ -272,11 +300,13 @@ final class GSSContext: @unchecked Sendable {
         return [UInt8](UnsafeRawBufferPointer(start: value, count: output.length))
     }
 
+    /// Throws `message` with the GSS status when the call failed.
     private static func check(_ major: OM_uint32, _ message: String) throws {
         guard major & 0xFFFF_0000 != 0 else { return } // calling or routine error bits
         throw ClientError("\(message) (GSS 0x\(String(major, radix: 16))).")
     }
 
+    /// A GSS OID built from DER content bytes.
     private static func oid(_ der: [UInt8]) -> gss_OID {
         let elements = UnsafeMutableRawPointer.allocate(byteCount: der.count, alignment: 1)
         elements.copyMemory(from: der, byteCount: der.count)

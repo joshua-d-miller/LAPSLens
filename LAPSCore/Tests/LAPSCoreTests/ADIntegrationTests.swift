@@ -34,10 +34,17 @@ import Glibc
 import Darwin
 #endif
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------- //
+// | Plain TCP | //
+// ------------- //
+// A blocking socket transport so the LDAP client can reach the Samba DC     //
+// from Linux.                                                               //
 /// Blocking POSIX TCP, for tests only.
 final class PlainTCP: LDAPTransport, @unchecked Sendable {
     private let fd: Int32
 
+    /// Connects to `host`:`port` (IPv4).
     init(host: String, port: UInt16) throws {
         var hints = addrinfo()
         hints.ai_family = AF_INET
@@ -55,6 +62,7 @@ final class PlainTCP: LDAPTransport, @unchecked Sendable {
 
     deinit { close(fd) }
 
+    /// Writes every byte.
     func send(_ bytes: [UInt8]) async throws {
         var sent = 0
         while sent < bytes.count {
@@ -64,6 +72,7 @@ final class PlainTCP: LDAPTransport, @unchecked Sendable {
         }
     }
 
+    /// Reads exactly `count` bytes.
     func receive(_ count: Int) async throws -> [UInt8] {
         var buffer = [UInt8](repeating: 0, count: count)
         var got = 0
@@ -76,9 +85,17 @@ final class PlainTCP: LDAPTransport, @unchecked Sendable {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------------ //
+// | Against the Samba DC | //
+// ------------------------ //
+// verify-readers.sh's fixtures, read by the real client: by name, wrong     //
+// password, ordinary user.                                                  //
 final class ADIntegrationTests: XCTestCase {
+    /// The DC to test against; empty skips the tests.
     private var host: String { ProcessInfo.processInfo.environment["LAPSLENS_TEST_DC"] ?? "" }
 
+    /// A client bound as `user`, and the domain's base DN.
     private func client(_ user: String, _ password: String) async throws -> (LDAPClient, String) {
         let client = LDAPClient(transport: try PlainTCP(host: host, port: 389))
         try await client.bind(user: user, password: password)

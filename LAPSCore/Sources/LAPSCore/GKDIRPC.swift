@@ -29,6 +29,14 @@
 
 import Foundation
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------------------------- //
+// | Interfaces and constants | //
+// ---------------------------- //
+// The RPC interfaces LAPSLens talks to (endpoint mapper, GKDI's ISDKey),    //
+// the transfer syntaxes Windows uses, and the packet types and auth values  //
+// from [MS-RPCE].                                                           //
+/// Builds and parses the DCERPC packets for ept_map and GetKey.
 public enum DCERPC {
     /// An interface or transfer syntax: GUID (wire order) + version.
     public struct Syntax: Sendable {
@@ -51,6 +59,7 @@ public enum DCERPC {
         return list
     }
 
+    /// PDU types ([MS-RPCE] / C706 12.6).
     enum PacketType: UInt8 {
         case request = 0, response = 2, fault = 3, bind = 11, bindAck = 12, bindNak = 13
         case alterContext = 14, alterContextResponse = 15
@@ -60,8 +69,13 @@ public enum DCERPC {
     static let authNegotiate: UInt8 = 0x09, levelPrivacy: UInt8 = 0x06
     static let firstAndLastFragment: UInt8 = 0x03
 
-    // MARK: Building
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // -------------------- //
+    // | Building packets | //
+    // -------------------- //
+    // Bind and alter-context (with the SPNEGO token), requests with room    //
+    // for the Kerberos signature and the verification trailer, and the      //
+    // ept_map stub.                                                         //
     /// Bind (or alter-context) offering `interface`, with an optional GSS token.
     public static func bind(_ interface: Syntax, authToken: [UInt8]?, alter: Bool = false) -> [UInt8] {
         let list = contexts(for: interface)
@@ -114,6 +128,7 @@ public enum DCERPC {
 
     /// ept_map (opnum 3) asking for `service` over TCP/IP (NDR64 stub, as Windows sends it).
     public static func eptMapRequest(for service: Syntax) -> [UInt8] {
+        /// One tower floor: protocol id and left side, then right side.
         func floor(_ protocolAndLHS: [UInt8], _ rhs: [UInt8]) -> [UInt8] {
             let left: [UInt8] = littleEndian16(UInt16(protocolAndLHS.count)) + protocolAndLHS
             return left + littleEndian16(UInt16(rhs.count)) + rhs
@@ -131,8 +146,13 @@ public enum DCERPC {
         return stub + [UInt8](repeating: 0, count: pad + 20) + littleEndian32(UInt32(4))
     }
 
-    // MARK: Parsing
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // ------------------- //
+    // | Parsing replies | //
+    // ------------------- //
+    // Headers, bind-acks, sealed and plain responses, faults, and the TCP   //
+    // port in an ept_map reply. Every length is checked against the         //
+    // received bytes.                                                       //
     /// Packet type, fragment length and auth length from the 16-byte header.
     public static func header(_ bytes: [UInt8]) throws -> (type: UInt8, fragmentLength: Int, authLength: Int) {
         guard bytes.count >= 16, bytes[0] == 5, bytes[4] & 0xF0 == 0x10 else { throw rpcError("Not a DCERPC v5 little-endian PDU.") }
@@ -206,8 +226,13 @@ public enum DCERPC {
         throw rpcError("The endpoint mapper returned no TCP port for the key service.")
     }
 
-    // MARK: Helpers
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // ----------- //
+    // | Helpers | //
+    // ----------- //
+    // The common 16-byte header, the security trailer, length checks,       //
+    // faults as errors, and GUID byte order.                                //
+    /// A whole PDU: header (lengths filled in), body, then the security trailer if any.
     static func pdu(_ type: PacketType, flags: UInt8, body: [UInt8], trailer: [UInt8]?, authLength: Int) -> [UInt8] {
         let length = 16 + body.count + (trailer?.count ?? 0)
         var bytes: [UInt8] = [5, 0, type.rawValue, flags | firstAndLastFragment, 0x10, 0, 0, 0]
@@ -216,16 +241,19 @@ public enum DCERPC {
         return bytes + (trailer ?? [])
     }
 
+    /// The 8-byte security trailer: SPNEGO, packet privacy, stub padding, context 0.
     static func secTrailer(padLength: UInt8) -> [UInt8] {
         [authNegotiate, levelPrivacy, padLength, 0] + littleEndian32(UInt32(0))
     }
 
+    /// The header's fields, after checking the lengths fit the received bytes.
     static func checked(_ pdu: [UInt8]) throws -> (UInt8, Int, Int) {
         let (type, length, authLength) = try header(pdu)
         guard length <= pdu.count, length >= 16 + authLength + (authLength > 0 ? 8 : 0) else { throw rpcError("Truncated RPC PDU.") }
         return (type, length, authLength)
     }
 
+    /// A fault (or any unexpected packet) as an error; access denied gets its own wording.
     static func fault(_ pdu: [UInt8], type: UInt8) throws -> LAPSDecodeError {
         guard type == PacketType.fault.rawValue, pdu.count >= 28 else { return rpcError("Unexpected RPC packet type \(type).") }
         var r = LittleEndianReader(Array(pdu[24..<28]))
@@ -246,13 +274,17 @@ public enum DCERPC {
     }
 }
 
+/// An error for a bad or unexpected RPC packet.
 private func rpcError(_ reason: String) -> LAPSDecodeError { .malformed(.windowsLAPSEncrypted, reason: reason) }
 
+/// 16-bit fields, which only RPC needs.
 extension LittleEndianReader {
+    /// The next unsigned 16-bit value.
     mutating func u16() throws -> UInt16 {
         let b = try bytes(2)
         return UInt16(b[0]) | UInt16(b[1]) << 8
     }
 }
 
+/// `value` as 8 little-endian bytes.
 func littleEndian64(_ value: UInt64) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }

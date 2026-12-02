@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-12-02   joshua    DomainController for encrypted Windows LAPS.
                         claude
  3.0.0     2026-11-23   joshua    New file.
@@ -24,6 +26,13 @@
 
 import Foundation
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------ //
+// | Settings | //
+// ------------ //
+// Every setting a configuration profile can force. CI fails if one is       //
+// missing from the Jamf schema, the ProfileManifests file or the example    //
+// plist.                                                                    //
 /// UserDefaults keys. Organisations can force these with a configuration
 /// profile (managed preferences override the user's choice automatically).
 enum PreferenceKey {
@@ -35,6 +44,7 @@ enum PreferenceKey {
     static let domainController = "DomainController"
 }
 
+/// Values used when neither the user nor a profile has set one.
 enum PreferenceDefault {
     static let clipboardClearSeconds = 30
     static let autoHideSeconds = 60

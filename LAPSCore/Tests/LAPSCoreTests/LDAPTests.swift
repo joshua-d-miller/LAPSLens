@@ -25,14 +25,22 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------------ //
+// | Scripted LDAP server | //
+// ------------------------ //
+// A fake DC for unit tests: each request gets the next scripted replies,    //
+// with the request's message ID.                                            //
 /// Answers each request with the next scripted reply set (message IDs are rewritten).
 actor ScriptedLDAPServer: LDAPTransport {
     private var replies: [[(tag: UInt8, body: [UInt8])]]
     private var inbox: [UInt8] = []
     private(set) var requests: [[UInt8]] = []
 
+    /// Replies for each request, in order.
     init(_ replies: [[(tag: UInt8, body: [UInt8])]]) { self.replies = replies }
 
+    /// Records the request and queues its scripted replies.
     func send(_ bytes: [UInt8]) async throws {
         requests.append(bytes)
         guard bytes.count > 4, !replies.isEmpty else { return }
@@ -45,24 +53,34 @@ actor ScriptedLDAPServer: LDAPTransport {
         }
     }
 
+    /// Hands back queued reply bytes.
     func receive(_ count: Int) async throws -> [UInt8] {
         guard inbox.count >= count else { throw LDAPError.protocolError("server closed") }
         defer { inbox.removeFirst(count) }
         return Array(inbox.prefix(count))
     }
 
+    /// An LDAPResult body: code, empty matched DN, message.
     nonisolated static func result(_ code: Int, _ message: String = "") -> [UInt8] {
         [0x0A, 0x01, UInt8(code)] + BER.octets([]) + BER.octets(Array(message.utf8))
     }
 
+    /// A SearchResultEntry body.
     nonisolated static func entry(_ dn: String, _ attributes: [(String, [UInt8])]) -> [UInt8] {
         let list = attributes.flatMap { BER.tlv(0x30, BER.octets(Array($0.0.utf8)) + BER.tlv(0x31, BER.octets($0.1))) }
         return BER.octets(Array(dn.utf8)) + BER.tlv(0x30, list)
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// --------------- //
+// | LDAP client | //
+// --------------- //
+// BER, bind bytes, wrong and empty passwords, searches, and which LAPS      //
+// attribute wins.                                                           //
 final class LDAPTests: XCTestCase {
 
+    /// XCTUnwrap for a value read with `await`.
     private func XCTUnwrapAsync<T>(_ value: T?) throws -> T { try XCTUnwrap(value) }
 
     func testBERBasics() throws {

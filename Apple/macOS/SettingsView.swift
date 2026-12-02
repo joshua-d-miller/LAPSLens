@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      The Settings window: clipboard clear and auto-hide timers.
@@ -14,6 +14,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -21,6 +23,12 @@
 
 import SwiftUI
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------- //
+// | Settings window | //
+// ------------------- //
+// The two timers a tech can change; a configuration profile can lock them.  //
+/// LAPSLens → Settings.
 struct SettingsView: View {
     @AppStorage(PreferenceKey.clipboardClearSeconds)
     private var clipboardClearSeconds = PreferenceDefault.clipboardClearSeconds

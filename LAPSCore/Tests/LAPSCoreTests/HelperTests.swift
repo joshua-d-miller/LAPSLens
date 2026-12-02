@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      FILETIME conversion and phonetic readout.
@@ -14,6 +14,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -23,6 +25,11 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Windows FILETIME | //
+// -------------------- //
+// Epoch, round trip, "0" (expire now) and junk.                             //
 final class WindowsFileTimeTests: XCTestCase {
     func testUnixEpoch() {
         XCTAssertEqual(WindowsFileTime.date(from: WindowsFileTime.unixEpoch),
@@ -48,6 +55,11 @@ final class WindowsFileTimeTests: XCTestCase {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Phonetic readout | //
+// -------------------- //
+// Mixed case, digits, symbols and lookalikes.                               //
 final class PhoneticReadoutTests: XCTestCase {
     func testMixedPassword() {
         XCTAssertEqual(PhoneticReadout.words(for: "aB3!"),

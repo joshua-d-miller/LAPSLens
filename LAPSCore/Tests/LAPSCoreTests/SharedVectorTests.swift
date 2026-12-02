@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Runs Spec/vectors/formats.json, the language-neutral test cases every
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -24,16 +26,24 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------ //
+// | Shared vectors | //
+// ------------------ //
+// Spec/vectors/formats.json: every LAPSLens implementation must pass these. //
 /// Runs Spec/vectors/formats.json, the language-neutral test cases every
 /// LAPSLens implementation must pass.
 final class SharedVectorTests: XCTestCase {
 
+    /// The vectors file.
     private struct VectorFile: Decodable {
         let version: Int
         let vectors: [Vector]
     }
 
+    /// One case: input (text or base64), optional pinned format, and the expected credential or error.
     private struct Vector: Decodable {
+        /// The credential a case expects.
         struct Expect: Decodable {
             let format: LAPSFormat
             let password: String
@@ -57,6 +67,7 @@ final class SharedVectorTests: XCTestCase {
         .deletingLastPathComponent()
         .appendingPathComponent("Spec/vectors/formats.json")
 
+    /// Runs every case in the file.
     func testSharedFormatVectors() throws {
         let file = try JSONDecoder().decode(VectorFile.self, from: Data(contentsOf: Self.vectorsURL))
         XCTAssertEqual(file.version, 1)

@@ -29,10 +29,20 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------------- //
+// | Encrypted Windows LAPS | //
+// -------------------------- //
+// Windows-made blobs decrypt with the key a DC would return (derived here   //
+// from their root keys), plus the header, detection, plaintext, GetKey NDR  //
+// and refusals.                                                             //
 final class EncryptedWindowsLAPSTests: XCTestCase {
 
+    /// Spec/vectors/windows-laps-encrypted.json.
     private struct VectorFile: Decodable { let vectors: [Vector] }
+    /// One blob, its KDS root key, and the expected plaintext.
     private struct Vector: Decodable {
+        /// A KDS root key as Get-KdsRootKey reports it.
         struct RootKey: Decodable {
             let KdfAlgorithm: String, KdfParameters: String
             let SecretAgreementAlgorithm: String, SecretAgreementParameters: String
@@ -159,6 +169,7 @@ final class EncryptedWindowsLAPSTests: XCTestCase {
         XCTAssertThrowsError(try GKDI.securityDescriptor(for: "not-a-sid"))
     }
 
+    /// Hex text to bytes.
     private func hex(_ string: String) -> [UInt8] {
         var bytes: [UInt8] = [], chars = Array(string.utf8)
         while chars.count >= 2 {

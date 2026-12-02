@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-12-02   joshua    Encrypted Windows LAPS: decrypt with the key
                         claude    from a domain controller (GKDIClient).
  3.0.0     2026-11-23   joshua    New file.
@@ -26,10 +28,17 @@ import Foundation
 import Observation
 import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// --------------- //
+// | Paste model | //
+// --------------- //
+// State behind the Decode Pasted Value window: the text, an optional pinned //
+// format, the result, and the encrypted Windows LAPS path.                  //
 /// The Paste source: decode a value copied from any console.
 @MainActor
 @Observable
 final class PasteLookupModel {
+    /// The pasted text. Cleared once it's been read.
     var input = ""
     /// nil = auto-detect.
     var pinnedFormat: LAPSFormat?
@@ -38,12 +47,15 @@ final class PasteLookupModel {
     /// Set when the value is an encrypted Windows LAPS password waiting for a DC's key.
     private(set) var encryptedBlob: EncryptedLAPSBlob?
     private(set) var isDecrypting = false
+    /// Domain controller for encrypted values (the DomainController setting).
     var domainController = UserDefaults.standard.string(forKey: PreferenceKey.domainController) ?? ""
 
+    /// Whether there's anything to read.
     var canRead: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Decodes the pasted text, or explains why it can't; an encrypted Windows LAPS value waits for `decrypt()`.
     func read() {
         do {
             credential = try FormatDecoder.decode(input, as: pinnedFormat)
@@ -92,6 +104,7 @@ final class PasteLookupModel {
         }
     }
 
+    /// Empties the window.
     func clear() {
         input = ""
         credential = nil

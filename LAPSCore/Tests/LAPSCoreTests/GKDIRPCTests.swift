@@ -25,6 +25,12 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------------- //
+// | DCERPC bytes | //
+// ---------------- //
+// ept_map against dpapi-ng's bytes, bind and request layout (packet         //
+// privacy, HEADER2), reply parsing and faults.                              //
 final class GKDIRPCTests: XCTestCase {
 
     func testEptMapRequestMatchesWindows() {
@@ -112,6 +118,7 @@ final class GKDIRPCTests: XCTestCase {
         }
     }
 
+    /// Hex text to bytes.
     private func hex(_ string: String) -> [UInt8] {
         var bytes: [UInt8] = [], chars = Array(string.utf8)
         while chars.count >= 2 {

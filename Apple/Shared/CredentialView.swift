@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Shows a decoded credential: grouped, colour-coded password, phonetic
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    The password is Accessibility text (its
                         claude    phonetic spelling) instead of an unlabeled
                                   group, for VoiceOver and the UI test.
@@ -26,9 +28,17 @@
 import SwiftUI
 import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ----------------- //
+// | Password view | //
+// ----------------- //
+// Shared by every source: the password, its format, account and dates, Copy //
+// (concealed clipboard, auto-clear), Hide, phonetic readout, and auto-hide  //
+// on a timer the profile can set.                                           //
 /// Shows a decoded credential: large grouped password, phonetic readout,
 /// metadata, copy with clipboard auto-clear, and auto-hide.
 struct CredentialView: View {
+    /// What to show.
     let credential: LAPSCredential
 
     @AppStorage(PreferenceKey.clipboardClearSeconds)
@@ -36,8 +46,11 @@ struct CredentialView: View {
     @AppStorage(PreferenceKey.autoHideSeconds)
     private var autoHideSeconds = PreferenceDefault.autoHideSeconds
 
+    /// Whether the password is showing (it hides itself after AutoHideSeconds).
     @State private var isRevealed = true
+    /// Whether the phonetic spelling is showing.
     @State private var showPhonetic = false
+    /// Whether Copy was pressed, for the button's label and the clipboard note.
     @State private var didCopy = false
     /// Bumped whenever the password is (re)revealed, restarting the auto-hide timer.
     @State private var revealGeneration = 0
@@ -114,6 +127,7 @@ struct CredentialView: View {
         }
     }
 
+    /// One label / value row under the password.
     private func metadataRow(_ title: String, _ value: String) -> some View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
@@ -122,9 +136,16 @@ struct CredentialView: View {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Grouped password | //
+// -------------------- //
+// The password itself: groups of four that wrap between groups, digits blue //
+// and symbols orange. VoiceOver reads its phonetic spelling.                //
 /// The password in groups of four, digits and symbols coloured so lookalikes
 /// (l/I/1, O/0) are easy to tell apart.
 struct PasswordGroupsView: View {
+    /// The password to draw.
     let password: String
 
     var body: some View {
@@ -147,6 +168,7 @@ struct PasswordGroupsView: View {
         }
     }
 
+    /// Letters in the text colour, digits blue, symbols orange.
     private func color(for kind: CharacterKind) -> Color {
         switch kind {
         case .uppercase, .lowercase: .primary

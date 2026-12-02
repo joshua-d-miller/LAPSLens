@@ -26,11 +26,18 @@ import LAPSCore
 import Observation
 import SwiftUI
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------------- //
+// | Search model | //
+// ---------------- //
+// State behind the main window: what to look up, how to reach AD (the       //
+// password in memory only), and the result.                                 //
 /// Per-user values LAPSLens remembers; not organization settings.
 enum UserStateKey {
     static let adUserName = "ADUserName"
 }
 
+/// The main window's state.
 @MainActor
 @Observable
 final class SearchModel {
@@ -42,13 +49,16 @@ final class SearchModel {
     private(set) var errorMessage: String?
     private(set) var isSearching = false
 
+    /// True when a profile sets the DC (the field is then locked).
     var domainControllerIsManaged: Bool { UserDefaults.standard.objectIsForced(forKey: PreferenceKey.domainController) }
 
+    /// Whether every field is filled in and no lookup is running.
     var canSearch: Bool {
         !isSearching && ![computerName, domainController, userName, password]
             .contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    /// Remembers the user name and DC, then looks the computer up; the result or error replaces the last one.
     func lookUp() async {
         guard canSearch else { return }
         isSearching = true
@@ -70,6 +80,13 @@ final class SearchModel {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// --------------- //
+// | Main window | //
+// --------------- //
+// Computer name and Look Up, the Active Directory sign-in fields, then the  //
+// password view (or why there's none).                                      //
+/// The main window.
 struct SearchView: View {
     @State private var model = SearchModel()
 

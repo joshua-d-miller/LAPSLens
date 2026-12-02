@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Windows FILETIME conversion for AD expiration attributes (decimal) and the
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -22,14 +24,22 @@
 
 import Foundation
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// -------------------- //
+// | Windows FILETIME | //
+// -------------------- //
+// AD and Windows LAPS store times as 100 ns ticks since 1601. These convert //
+// both ways and parse the decimal and hex spellings.                        //
 /// Windows FILETIME: 100-nanosecond intervals since 1601-01-01 UTC.
 /// Used by `ms-Mcs-AdmPwdExpirationTime`, `msLAPS-PasswordExpirationTime`
 /// (decimal strings) and the `t` field of Windows LAPS JSON (hex string).
 public enum WindowsFileTime {
     /// FILETIME value of 1970-01-01T00:00:00Z.
     public static let unixEpoch: UInt64 = 116_444_736_000_000_000
+    /// 100 ns ticks per second.
     static let ticksPerSecond: Double = 10_000_000
 
+    /// The date a FILETIME value stands for.
     public static func date(from fileTime: UInt64) -> Date {
         let seconds = (Double(fileTime) - Double(unixEpoch)) / ticksPerSecond
         return Date(timeIntervalSince1970: seconds)

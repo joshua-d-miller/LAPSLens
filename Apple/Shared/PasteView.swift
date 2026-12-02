@@ -16,6 +16,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-12-02   joshua    Moved from the main window to its own
                         claude    window (Edit → Decode Pasted Value…).
  3.0.0     2026-12-02   joshua    Domain controller field and Decrypt for
@@ -28,8 +30,15 @@
 import SwiftUI
 import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------------------ //
+// | Decode Pasted Value window | //
+// ------------------------------ //
+// Paste a value from any console, LAPSLens works out its format and shows   //
+// the password. Encrypted Windows LAPS asks for a domain controller.        //
 /// Decode a pasted value.
 struct PasteView: View {
+    /// The pasted value and what decoding it gave.
     @State private var model = PasteLookupModel()
 
     var body: some View {

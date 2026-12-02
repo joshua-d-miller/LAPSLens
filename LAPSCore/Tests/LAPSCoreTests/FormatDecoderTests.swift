@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-11-23
+ Updated:   2026-12-02
 
  Purpose:
      Format detection and decoding, including values that look like a format
@@ -15,6 +15,8 @@
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
+ 3.0.0     2026-12-02   joshua    Section headers and descriptions in the
+                        claude    macOSLAPS style.
  3.0.0     2026-11-23   joshua    New file.
                         claude
 ===============================================================================
@@ -24,10 +26,19 @@ import Foundation
 import XCTest
 @testable import LAPSCore
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------- //
+// | Format decoding | //
+// ------------------- //
+// Each format decodes, and values that only look like a format stay         //
+// plaintext.                                                                //
 final class FormatDecoderTests: XCTestCase {
 
-    // MARK: Plaintext
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // ------------- //
+    // | Plaintext | //
+    // ------------- //
+    // Line endings only are trimmed; a brace alone isn't JSON.              //
     func testPlaintextStripsOnlyTrailingLineEndings() throws {
         let credential = try FormatDecoder.decode(" pa ss \r\n")
         XCTAssertEqual(credential.format, .plaintext)
@@ -49,8 +60,11 @@ final class FormatDecoderTests: XCTestCase {
         }
     }
 
-    // MARK: Windows LAPS JSON
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // --------------------- //
+    // | Windows LAPS JSON | //
+    // --------------------- //
+    // Account, password and set time.                                       //
     func testWindowsLAPSJSON() throws {
         let raw = #"{"n":"Administrator","t":"1d8161b41c41cde","p":"A1b2-C3d4"}"#
         XCTAssertEqual(FormatDecoder.detect(Data(raw.utf8)), .windowsLAPSJSON)
@@ -60,8 +74,11 @@ final class FormatDecoderTests: XCTestCase {
         XCTAssertEqual(credential.setDate, WindowsFileTime.date(fromHex: "1d8161b41c41cde"))
     }
 
-    // MARK: Entra / Graph
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // ----------------- //
+    // | Entra / Graph | //
+    // ----------------- //
+    // Newest backup wins; bad base64 is reported.                           //
     func testEntraFullResponsePicksNewestCredential() throws {
         let old = Data("OldPassword".utf8).base64EncodedString()
         let new = Data("NewPassword!".utf8).base64EncodedString()
@@ -93,8 +110,11 @@ final class FormatDecoderTests: XCTestCase {
         }
     }
 
-    // MARK: Recognised but unsupported
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // -------------------------------- //
+    // | Recognised, not decoded here | //
+    // -------------------------------- //
+    // Escrow and encrypted blobs are named, not mistaken for passwords.     //
     func testPEMCMSIsDetectedAsMacOSLAPSEscrow() {
         let raw = "-----BEGIN PKCS7-----\nMIIB...\n-----END PKCS7-----"
         XCTAssertEqual(FormatDecoder.detect(Data(raw.utf8)), .macOSLAPSEscrow)

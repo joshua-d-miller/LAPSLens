@@ -25,9 +25,18 @@
 
 import Foundation
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------------------------- //
+// | Transport and results | //
+// ------------------------- //
+// The connection is passed in (TLS on the Mac, plain TCP in the Samba       //
+// test); entries come back as attribute name -> values; LDAP failures carry //
+// their result code.                                                        //
 /// Bytes in, bytes out: TLS on the Mac, plain TCP in tests.
 public protocol LDAPTransport: Sendable {
+    /// Sends every byte.
     func send(_ bytes: [UInt8]) async throws
+    /// Returns exactly `count` bytes, or throws.
     func receive(_ count: Int) async throws -> [UInt8]
 }
 
@@ -36,12 +45,15 @@ public struct LDAPEntry: Sendable {
     public let dn: String
     public let attributes: [String: [[UInt8]]]
 
+    /// The first value of `name` as UTF-8 text.
     public func string(_ name: String) -> String? {
         attributes[name.lowercased()]?.first.map { String(decoding: $0, as: UTF8.self) }
     }
+    /// The first value of `name` as raw bytes (binary attributes such as msLAPS-EncryptedPassword).
     public func bytes(_ name: String) -> [UInt8]? { attributes[name.lowercased()]?.first }
 }
 
+/// An LDAP result code from the DC, or a reply LAPSLens couldn't read.
 public enum LDAPError: LocalizedError, Equatable {
     case result(code: Int, message: String)
     case protocolError(String)
@@ -56,10 +68,18 @@ public enum LDAPError: LocalizedError, Equatable {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ---------- //
+// | Client | //
+// ---------- //
+// Bind, read the domain's base DN, find one computer. One request at a time //
+// on one connection.                                                        //
+/// An LDAP v3 session over `transport`.
 public final class LDAPClient {
     private let transport: LDAPTransport
     private var nextID = 1
 
+    /// A client that hasn't bound yet.
     public init(transport: LDAPTransport) { self.transport = transport }
 
     /// Simple bind as `user` (a UPN such as tech@corp.example.com).
@@ -95,8 +115,13 @@ public final class LDAPClient {
         try? await transport.send(BER.tlv(0x30, BER.integer(nextID) + [0x42, 0x00]))
     }
 
-    // MARK: Messages
-
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+    // ------------ //
+    // | Messages | //
+    // ------------ //
+    // Searches, request/response matching by message ID, reading one whole  //
+    // LDAPMessage, and decoding results and entries.                        //
+    /// A search (scope 0 base, 2 subtree, at most 2 entries in 15 s): its entries, or the DC's error.
     private func search(base: String, scope: Int, filter: [UInt8], attributes: [String]) async throws -> [LDAPEntry] {
         var request = BER.octets(Array(base.utf8)) + BER.enumerated(scope) + BER.enumerated(0)
         request += BER.integer(2) + BER.integer(15) + [0x01, 0x01, 0x00] + filter
@@ -124,6 +149,7 @@ public final class LDAPClient {
         return replies
     }
 
+    /// One LDAPMessage: tag, BER length, then exactly that many bytes (at most 16 MB).
     private func readMessage() async throws -> [UInt8] {
         let head = try await transport.receive(2)
         guard head[0] == 0x30 else { throw LDAPError.protocolError("Not an LDAP message.") }
@@ -140,6 +166,7 @@ public final class LDAPClient {
         return head + lengthBytes + body
     }
 
+    /// Throws the LDAPResult's code unless it's success.
     private static func checkResult(_ reply: (tag: UInt8, body: [UInt8])?, expecting tag: UInt8) throws {
         guard let reply, reply.tag == tag else { throw LDAPError.protocolError("Unexpected LDAP reply.") }
         var r = DERReader(reply.body)
@@ -149,6 +176,7 @@ public final class LDAPClient {
         guard code == 0 else { throw LDAPError.result(code: code, message: message) }
     }
 
+    /// A SearchResultEntry's DN and attributes (names lower-cased).
     private static func entry(_ body: [UInt8]) throws -> LDAPEntry {
         var r = DERReader(body)
         let dn = String(decoding: try r.read(0x04), as: UTF8.self)
@@ -166,8 +194,15 @@ public final class LDAPClient {
     }
 }
 
+// ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: //
+// ------- //
+// | BER | //
+// ------- //
+// The handful of BER encodings LDAP requests need. Filters are built from   //
+// these, never from strings.                                                //
 /// BER encoding for LDAP (definite lengths).
 enum BER {
+    /// Tag, definite length (short or long form), content.
     static func tlv(_ tag: UInt8, _ content: [UInt8]) -> [UInt8] {
         let n = content.count
         let length: [UInt8]
@@ -179,16 +214,21 @@ enum BER {
         }
         return [tag] + length + content
     }
+    /// INTEGER, shortest two's-complement form.
     static func integer(_ value: Int) -> [UInt8] {
         var bytes = Array(withUnsafeBytes(of: Int32(value).bigEndian, Array.init).drop { $0 == 0 })
         if bytes.isEmpty || bytes[0] & 0x80 != 0 { bytes.insert(0, at: 0) }
         return tlv(0x02, bytes)
     }
+    /// ENUMERATED (an INTEGER with tag 0x0A).
     static func enumerated(_ value: Int) -> [UInt8] { [0x0A] + Array(integer(value).dropFirst()) }
+    /// OCTET STRING.
     static func octets(_ bytes: [UInt8]) -> [UInt8] { tlv(0x04, bytes) }
+    /// The filter (attribute=value), as data.
     static func equality(_ attribute: String, _ value: String) -> [UInt8] {
         tlv(0xA3, octets(Array(attribute.utf8)) + octets(Array(value.utf8)))
     }
+    /// An INTEGER / ENUMERATED's value (1-4 bytes, signed).
     static func int(_ bytes: [UInt8]) throws -> Int {
         guard (1...4).contains(bytes.count) else { throw LDAPError.protocolError("Bad LDAP integer.") }
         return bytes.dropFirst().reduce(Int(Int8(bitPattern: bytes[0]))) { $0 << 8 | Int($1) }
