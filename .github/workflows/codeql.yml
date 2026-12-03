@@ -46,7 +46,7 @@ jobs:
         include:
           # Swift is analyzed while it's compiled, on a Mac.
           - language: swift
-            runner: macos-26
+            runner: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
             build-mode: manual
           # The workflows need no build.
           - language: actions

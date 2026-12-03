@@ -26,7 +26,7 @@ name: Build & Test
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
     tags: ['3.*']
   release:
     types: [published]
@@ -60,7 +60,9 @@ permissions:
 
 jobs:
   lint:
-    runs-on: macos-26
+    # Apple silicon macOS 26 runners are often scarce. A re-run (by hand or by
+    # retry-runners.yml) moves the macos-26 jobs to Intel, a separate pool.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +100,7 @@ jobs:
 
   core-macos:
     name: LAPSCore (macOS)
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -130,7 +132,7 @@ jobs:
     # runner ("not acquired by Runner"), and a cancelled job blocks the release.
     needs: [lint, core-macos, core-linux]
     environment: signing
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 45
     outputs:
       pkg: ${{ steps.package.outputs.pkg }}
