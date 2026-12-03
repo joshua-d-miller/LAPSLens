@@ -1,3 +1,7 @@
+[![](https://img.shields.io/github/v/release/joshua-d-miller/LAPSLens?include_prereleases&label=release)](https://github.com/joshua-d-miller/LAPSLens/releases)&nbsp;![](https://img.shields.io/github/downloads/joshua-d-miller/LAPSLens/total)&nbsp;![](https://img.shields.io/badge/macOS-14%2B-success)&nbsp;![](https://img.shields.io/github/license/joshua-d-miller/LAPSLens)&nbsp;[![](https://img.shields.io/badge/docs-joshua--d--miller.com%2FLAPSLens-blue)](https://joshua-d-miller.com/LAPSLens/)
+
+<img src="docs/images/icon.png" alt="LAPSLens icon" width="96" align="right">
+
 # LAPSLens
 
 **Read any LAPS password, wherever your organization stores it.**
