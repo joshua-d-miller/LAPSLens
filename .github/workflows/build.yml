@@ -26,7 +26,7 @@ name: Build & Test
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
     tags: ['3.*']
   release:
     types: [published]
@@ -60,7 +60,9 @@ permissions:
 
 jobs:
   lint:
-    runs-on: macos-26
+    # Apple silicon macOS 26 runners are often scarce. A re-run (by hand or by
+    # retry-runners.yml) moves the macos-26 jobs to Intel, a separate pool.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +100,7 @@ jobs:
 
   core-macos:
     name: LAPSCore (macOS)
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -125,8 +127,12 @@ jobs:
 
   build:
     # Pull requests from forks never receive secrets and produce unsigned test builds.
+    # Waits for the tests, so no more than a few macOS jobs ask for a runner at
+    # once: GitHub gives up on a job that waits too long for an Apple silicon
+    # runner ("not acquired by Runner"), and a cancelled job blocks the release.
+    needs: [lint, core-macos, core-linux]
     environment: signing
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 45
     outputs:
       pkg: ${{ steps.package.outputs.pkg }}
@@ -371,6 +377,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
+      max-parallel: 2 # see build: keeps the macOS runner queue short
       matrix:
         # macOS n-2 (27, 26, 15). Pull requests: the newest on Apple silicon
         # and the newest on Intel; main, releases and the weekly run: all.
@@ -379,6 +386,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Check the runner's macOS version
+        # A label names an image, which GitHub can move to another OS (the
+        # xcode-27 label is macOS 27); fail rather than test the wrong one.
+        run: |
+          want=$(grep -oE '[0-9]+' <<< "${{ matrix.os }}" | head -1)
+          got=$(sw_vers -productVersion)
+          echo "${{ matrix.os }}: macOS $got ($(uname -m))"
+          [ "${got%%.*}" = "$want" ] || { echo "::error::${{ matrix.os }} runs macOS $got, expected $want"; exit 1; }
       - uses: actions/download-artifact@v8
         with:
           name: LAPSLens-${{ needs.build.outputs.version }}
@@ -393,6 +408,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
+      max-parallel: 1 # see build
       matrix:
         # Runners with a signed-in screen.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["xcode-27"]' || '["macos-26", "xcode-27"]') }}
@@ -400,6 +416,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Check the runner's macOS version
+        # A label names an image, which GitHub can move to another OS (the
+        # xcode-27 label is macOS 27); fail rather than test the wrong one.
+        run: |
+          want=$(grep -oE '[0-9]+' <<< "${{ matrix.os }}" | head -1)
+          got=$(sw_vers -productVersion)
+          echo "${{ matrix.os }}: macOS $got ($(uname -m))"
+          [ "${got%%.*}" = "$want" ] || { echo "::error::${{ matrix.os }} runs macOS $got, expected $want"; exit 1; }
       - uses: actions/download-artifact@v8
         with:
           name: LAPSLens-${{ needs.build.outputs.version }}

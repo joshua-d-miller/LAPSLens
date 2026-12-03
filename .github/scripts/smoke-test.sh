@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-11-23
- Updated:   2026-12-02
+ Updated:   2026-12-03
 
  Purpose:
      Installs the pkg and checks what an admin deploying it would care
@@ -91,10 +91,11 @@ fi
 ### ---------- ###
 ### | Launch | ###
 ### ---------- ###
-### Only on runners with a signed-in user.                                  ###
+### GitHub's macOS runners all sign in a user; without one, fail rather   ###
+### than pass without launching the app.                                   ###
 GUI_USER=$(stat -f %Su /dev/console)
 if [ -z "$GUI_USER" ] || [ "$GUI_USER" = "root" ]; then
-    echo "::notice::no signed-in user on this runner; launch check skipped"
+    fail "no signed-in user on this runner, so the app could not be launched"
 else
     GUI_UID=$(id -u "$GUI_USER")
     as_gui() { launchctl asuser "$GUI_UID" sudo -u "$GUI_USER" "$@"; }
