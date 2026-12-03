@@ -44,8 +44,10 @@ jobs:
           starved=""; other=""
           while IFS=$'\t' read -r id name; do
             [ -n "$id" ] || continue
-            if gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' \
-                 | grep -q "not acquired by Runner"; then
+            # Fetched on its own so an API failure stops the step (set -e)
+            # rather than reading as "failed for another reason".
+            notes=$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')
+            if grep -q "not acquired by Runner" <<< "$notes"; then
               starved+="$name, "
             else
               other+="$name, "
