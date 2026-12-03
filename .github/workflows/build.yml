@@ -386,6 +386,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Check the runner's macOS version
+        # A label names an image, which GitHub can move to another OS (the
+        # xcode-27 label is macOS 27); fail rather than test the wrong one.
+        run: |
+          want=$(grep -oE '[0-9]+' <<< "${{ matrix.os }}" | head -1)
+          got=$(sw_vers -productVersion)
+          echo "${{ matrix.os }}: macOS $got ($(uname -m))"
+          [ "${got%%.*}" = "$want" ] || { echo "::error::${{ matrix.os }} runs macOS $got, expected $want"; exit 1; }
       - uses: actions/download-artifact@v8
         with:
           name: LAPSLens-${{ needs.build.outputs.version }}
@@ -408,6 +416,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Check the runner's macOS version
+        # A label names an image, which GitHub can move to another OS (the
+        # xcode-27 label is macOS 27); fail rather than test the wrong one.
+        run: |
+          want=$(grep -oE '[0-9]+' <<< "${{ matrix.os }}" | head -1)
+          got=$(sw_vers -productVersion)
+          echo "${{ matrix.os }}: macOS $got ($(uname -m))"
+          [ "${got%%.*}" = "$want" ] || { echo "::error::${{ matrix.os }} runs macOS $got, expected $want"; exit 1; }
       - uses: actions/download-artifact@v8
         with:
           name: LAPSLens-${{ needs.build.outputs.version }}
