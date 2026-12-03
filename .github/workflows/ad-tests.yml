@@ -1,0 +1,51 @@
+name: AD Tests
+
+# Throwaway Samba AD domain controller with the legacy LAPS schema and the
+# Windows LAPS schema (provisioning shared with macOSLAPS). verify-readers.sh
+# checks the domain the way LAPSLens uses it: a helpdesk tech in "LAPS Readers"
+# reads both schemas by computer name over LDAPS and StartTLS, can force a
+# rotation, and an ordinary user can't. Then the LAPSLens LDAP client itself
+# (LAPSCore, Linux) looks computers up by name against the same DC.
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  samba-dc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Provision Samba AD DC with LAPS schemas
+        env:
+          ADMINPASS: ${{ format('Ci-{0}-Adm!', github.run_id) }}
+        run: sudo -E bash .github/scripts/samba/provision-dc.sh
+      - name: Verify helpdesk reads over LDAPS
+        env:
+          ADMINPASS: ${{ format('Ci-{0}-Adm!', github.run_id) }}
+        run: sudo -E bash .github/scripts/samba/verify-readers.sh
+      - name: LAPSLens LDAP client against the DC
+        # The app uses LDAPS; this test speaks plain LDAP on 389, so allow simple
+        # binds without TLS here only, after verify-readers has checked they're refused.
+        run: |
+          sudo sed -i 's/^\[global\]$/[global]\n\tldap server require strong auth = no/' /etc/samba/smb.conf
+          grep -n 'strong auth' /etc/samba/smb.conf
+          sudo pkill -x samba || true
+          sleep 2
+          sudo samba -D
+          for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/389) 2>/dev/null && break; sleep 2; done
+          docker run --rm --network host -v "$GITHUB_WORKSPACE:/w" -w /w/LAPSCore \
+            -e LAPSLENS_TEST_DC=127.0.0.1 swift:6.1 swift test --filter ADIntegrationTests
