@@ -51,6 +51,8 @@ final class SearchModel {
     private(set) var credential: LAPSCredential?
     /// The computer `credential` belongs to (the field may have changed since).
     private(set) var resultComputer = ""
+    /// The DC it was read from, so Rotate Now writes there even if the field has changed.
+    private(set) var resultDomainController = ""
     private(set) var errorMessage: String?
     private(set) var isSearching = false
     private(set) var isRotating = false
@@ -63,7 +65,7 @@ final class SearchModel {
 
     /// Whether every field is filled in and no lookup is running.
     var canSearch: Bool {
-        !isSearching && ![computerName, domainController, userName, password]
+        !isSearching && !isRotating && ![computerName, domainController, userName, password]
             .contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
@@ -85,6 +87,7 @@ final class SearchModel {
                 computer: computer,
                 domainController: host, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
             resultComputer = computer
+            resultDomainController = host
         } catch let error as LAPSDecodeError {
             errorMessage = error.message
         } catch {
@@ -101,7 +104,7 @@ final class SearchModel {
         do {
             let expiration = try await ActiveDirectorySource.rotate(
                 computer: resultComputer,
-                domainController: host, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+                domainController: resultDomainController, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
             credential?.expiration = expiration
             rotationFailed = false
             rotationMessage = "Rotation requested. \(resultComputer) will change its password at its next LAPS policy check; until then this password still works."

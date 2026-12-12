@@ -195,6 +195,10 @@ final class LDAPTests: XCTestCase {
         XCTAssertEqual(attribute(["msLAPS-Password"]), "msLAPS-PasswordExpirationTime")
         XCTAssertEqual(attribute(["ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime"]), "ms-Mcs-AdmPwdExpirationTime")
         XCTAssertEqual(attribute(["ms-Mcs-AdmPwdExpirationTime"]), "ms-Mcs-AdmPwdExpirationTime") // may reset, can't read
+        // Shows the legacy password (Windows LAPS's isn't readable), so rotates legacy.
+        XCTAssertEqual(attribute(["ms-Mcs-AdmPwd", "msLAPS-PasswordExpirationTime", "ms-Mcs-AdmPwdExpirationTime"]),
+                       "ms-Mcs-AdmPwdExpirationTime")
+        XCTAssertEqual(attribute(["msLAPS-PasswordExpirationTime", "ms-Mcs-AdmPwdExpirationTime"]), "msLAPS-PasswordExpirationTime")
         XCTAssertNil(attribute([]))
     }
 }

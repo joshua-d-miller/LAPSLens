@@ -70,13 +70,14 @@ public enum ActiveDirectoryLAPS {
             "Found the computer, but no LAPS password you can read. It may not use LAPS, or your account isn't allowed to read it.")
     }
 
-    /// The expiration attribute to set to now so the computer rotates at its next check:
-    /// Windows LAPS's if the entry has any Windows LAPS value, else legacy LAPS's, else nil.
-    /// The expiration alone counts, so a tech who may reset but not read can still rotate.
+    /// The expiration attribute to set to now so the computer rotates at its next check: the one
+    /// that goes with the password `value(from:)` shows (same order), else, when no password is
+    /// readable (a tech who may reset but not read), whichever expiration is there. Nil: no LAPS.
     public static func expirationAttribute(for entry: LDAPEntry) -> String? {
-        let windows = ["msLAPS-EncryptedPassword", "msLAPS-Password", "msLAPS-PasswordExpirationTime"]
-        if windows.contains(where: { entry.bytes($0) != nil }) { return "msLAPS-PasswordExpirationTime" }
-        let legacy = ["ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime"]
-        return legacy.contains(where: { entry.bytes($0) != nil }) ? "ms-Mcs-AdmPwdExpirationTime" : nil
+        let windows = "msLAPS-PasswordExpirationTime", legacy = "ms-Mcs-AdmPwdExpirationTime"
+        if entry.bytes("msLAPS-EncryptedPassword") != nil || entry.bytes("msLAPS-Password") != nil { return windows }
+        if entry.bytes("ms-Mcs-AdmPwd") != nil { return legacy }
+        if entry.bytes(windows) != nil { return windows }
+        return entry.bytes(legacy) != nil ? legacy : nil
     }
 }

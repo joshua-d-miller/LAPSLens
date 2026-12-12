@@ -439,7 +439,8 @@ jobs:
 
   # Stage 2 of the AD tests: the app on a Mac against the Samba DC, over
   # Tailscale (GitHub-hosted macOS runners can't run the DC themselves).
-  # ad-dc keeps the DC up until ad-ui ends. Both skip, passing, without the
+  # ad-dc keeps the DC up until ad-ui ends and takes its result, so re-running
+  # failed jobs restarts both (a new attempt's DC name). Both skip, passing, without the
   # TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET secrets. After ui-test, so only one
   # Mac at a time asks for a runner.
   ad-dc:
