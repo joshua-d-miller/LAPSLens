@@ -11,6 +11,6 @@
   <g filter="url(#shadow)">
     <circle cx="512" cy="512" r="300" fill="#0B2A5E"/>
     <circle cx="512" cy="512" r="300" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="44"/>
-    <g fill="url(#gold)"><circle cx="512" cy="465" r="95"/><path d="M455 505h114l34 190h-182z"/></g>
+    <path d="M472 551.2A95 95 0 1 1 552 551.2L592 690H432z" fill="url(#gold)" stroke="url(#gold)" stroke-width="10" stroke-linejoin="round"/>
   </g>
 </svg>

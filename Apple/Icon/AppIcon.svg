@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- LAPSLens app icon, "Lens iris" on indigo. Joshua D. Miller, Claude. -->
+  <!-- LAPSLens app icon, "Lens iris" on indigo. Glint sits on the r=222 ring; keyhole is one path so the gradient runs unbroken. Joshua D. Miller, Claude. -->
   <defs>
     <linearGradient id="indigo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7C8CFF"/><stop offset="1" stop-color="#2A2F9E"/></linearGradient>
     <radialGradient id="shine" cx=".3" cy=".2" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -13,7 +13,7 @@
     <circle cx="512" cy="512" r="300" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="28"/>
     <circle cx="512" cy="512" r="222" fill="none" stroke="#2A63B8" stroke-width="20"/>
     <circle cx="512" cy="512" r="168" fill="none" stroke="#1C4590" stroke-width="12"/>
-    <path d="M330 420a200 200 0 0 1 120-120" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="26" stroke-linecap="round"/>
-    <g fill="url(#gold)"><circle cx="512" cy="478" r="72"/><path d="M468 510h88l26 150h-140z"/></g>
+    <path d="M303.4 436.1A222 222 0 0 1 401 319.7" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="20" stroke-linecap="round"/>
+    <path d="M482 533.2A70 70 0 1 1 542 533.2L572 660H452z" fill="url(#gold)" stroke="url(#gold)" stroke-width="8" stroke-linejoin="round"/>
   </g>
 </svg>
