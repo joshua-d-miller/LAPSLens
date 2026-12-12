@@ -152,15 +152,26 @@ type_into() {
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
 # press_named <name>: presses the window's button (sheets included) whose
-# AXTitle or AXDescription is exactly <name>.
+# AXTitle or AXDescription is exactly <name>. (System Events' "description"
+# is the role description, "button", for SwiftUI buttons: read the attributes.)
 press_named() {
     local found
     found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
         repeat with e in (get entire contents of window 1)
             try
-                if role of e is \"AXButton\" and (title of e is \"$1\" or description of e is \"$1\") then
-                    perform action \"AXPress\" of e
-                    return \"yes\"
+                if role of e is \"AXButton\" then
+                    set t to \"\"
+                    set d to \"\"
+                    try
+                        set t to (value of attribute \"AXTitle\" of e as text)
+                    end try
+                    try
+                        set d to (value of attribute \"AXDescription\" of e as text)
+                    end try
+                    if t is \"$1\" or d is \"$1\" then
+                        perform action \"AXPress\" of e
+                        return \"yes\"
+                    end if
                 end if
             end try
         end repeat
