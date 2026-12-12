@@ -5,7 +5,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-10
+ Updated:   2026-12-12
 
  Purpose:
      The main window: look up a computer by name and show its LAPS
@@ -22,6 +22,8 @@
                         claude
  3.0.0     2026-12-10   joshua    Rotate Now.
                         claude
+ 3.0.0     2026-12-12   joshua    Rotate as the account that did the
+                        claude    lookup.
 ===============================================================================
 */
 
@@ -53,6 +55,8 @@ final class SearchModel {
     private(set) var resultComputer = ""
     /// The DC it was read from, so Rotate Now writes there even if the field has changed.
     private(set) var resultDomainController = ""
+    /// The account that read it: rotating as another account could pick another schema's expiration attribute.
+    private(set) var resultUser = ""
     private(set) var errorMessage: String?
     private(set) var isSearching = false
     private(set) var isRotating = false
@@ -80,14 +84,16 @@ final class SearchModel {
         let managed = UserDefaults.standard.managedDomainController
         let host = self.host
         let computer = computerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = userName.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(userName, forKey: UserStateKey.adUserName)
         if managed == nil { UserDefaults.standard.set(host, forKey: PreferenceKey.domainController) }
         do {
             credential = try await ActiveDirectorySource.lookUp(
                 computer: computer,
-                domainController: host, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+                domainController: host, user: user, password: password)
             resultComputer = computer
             resultDomainController = host
+            resultUser = user
         } catch let error as LAPSDecodeError {
             errorMessage = error.message
         } catch {
@@ -104,7 +110,7 @@ final class SearchModel {
         do {
             let expiration = try await ActiveDirectorySource.rotate(
                 computer: resultComputer,
-                domainController: resultDomainController, user: userName.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+                domainController: resultDomainController, user: resultUser, password: password)
             credential?.expiration = expiration
             rotationFailed = false
             rotationMessage = "Rotation requested. \(resultComputer) will change its password at its next LAPS policy check; until then this password still works."
