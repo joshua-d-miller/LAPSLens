@@ -92,13 +92,16 @@ type_into 1 "MACTEST01"
 type_into 3 "$HELPDESK"
 type_into 4 "$HELPDESK_PASS"
 press_named lookUp
-if wait_for 30 ax_has "Rotate Now…"; then
+# Buttons expose no text (hence the identifiers), so wait for the result's label.
+if wait_for 30 ax_has "MACTEST01 · Active Directory"; then
     pass "MACTEST01 looked up over LDAPS with the DC's certificate checked"
 else
-    fail "lookup didn't show a password"
+    fail "lookup didn't show a result"
     echo "  elements:"; ax_dump | sed 's/^/    /' | head -60
 fi
-ax_has "MACTEST01 · Active Directory" && pass "result labelled MACTEST01 · Active Directory" || fail "result label missing"
+# Mac-Legacy-4410!, as Accessibility reads it.
+ax_has "MIKE, alfa, charlie, hyphen, LIMA, echo, golf, alfa, charlie, yankee, hyphen, four, four, one, zero, exclamation mark" \
+    && pass "MACTEST01's password shown" || fail "MACTEST01's password missing"
 shot 01-looked-up
 
 # ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::: #
