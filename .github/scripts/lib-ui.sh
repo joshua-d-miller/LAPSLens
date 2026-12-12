@@ -6,13 +6,14 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-02
+ Updated:   2026-12-11
 
  Purpose:
      Helpers shared by ui-test.sh and docs-screenshots.sh, sourced after
      they set APP, BIN, BUNDLE_ID and OUT: run as the signed-in user,
      drive the app through Accessibility, wait for a state, list windows,
-     capture the screen or one window, and paste a value as a tech would.
+     capture the screen or one window, paste a value as a tech would, type
+     into a field and press a button by name.
 ===============================================================================
  CHANGELOG
 ===============================================================================
@@ -20,6 +21,8 @@
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-02   joshua    New file, moved out of ui-test.sh.
                         claude
+ 3.0.0     2026-12-11   joshua    type_into (from docs-screenshots.sh) and
+                        claude    press_named, for the AD UI test.
 ===============================================================================
 HEADER
 GUI_USER=$(stat -f %Su /dev/console)
@@ -130,4 +133,58 @@ shot_window() {
     local id; id=$(window_line | cut -f1)
     [ -n "$id" ] && as_gui screencapture -x -o -l"$id" "$OUT/$1.png"
     [ -s "$OUT/$1.png" ] && echo "captured $1" || fail "no image for $1"
+}
+
+# type_into <n> <text>: focuses the nth text field (1-based) and types.
+type_into() {
+    ui "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
+        set n to 0
+        repeat with e in (get entire contents of window 1)
+            if role of e is \"AXTextField\" then
+                set n to n + 1
+                if n is $1 then
+                    set value of attribute \"AXFocused\" of e to true
+                    exit repeat
+                end if
+            end if
+        end repeat
+    end tell"
+    ui "tell application \"System Events\" to keystroke \"$2\""
+}
+# press_named <name>: presses the app's button, in any window or sheet, whose
+# AXIdentifier, AXTitle or AXDescription is exactly <name>. If there's none,
+# lists every button's attributes. (System Events' own "description" is the
+# role description, "button", for SwiftUI buttons: read the attributes.)
+press_named() {
+    local found
+    found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
+        set seen to \"\"
+        repeat with w in windows
+            repeat with e in (get entire contents of w)
+                try
+                    if role of e is \"AXButton\" then
+                        set t to \"\"
+                        set d to \"\"
+                        set i to \"\"
+                        try
+                            set t to (value of attribute \"AXTitle\" of e as text)
+                        end try
+                        try
+                            set d to (value of attribute \"AXDescription\" of e as text)
+                        end try
+                        try
+                            set i to (value of attribute \"AXIdentifier\" of e as text)
+                        end try
+                        if i is \"$1\" or t is \"$1\" or d is \"$1\" then
+                            perform action \"AXPress\" of e
+                            return \"yes\"
+                        end if
+                        set seen to seen & \"    button title=\" & t & \" description=\" & d & \" identifier=\" & i & \" enabled=\" & ((enabled of e) as text) & linefeed
+                    end if
+                end try
+            end repeat
+        end repeat
+        return seen
+    end tell" 2>&1)
+    [ "$found" = "yes" ] || { fail "no button named '$1'"; echo "$found"; }
 }

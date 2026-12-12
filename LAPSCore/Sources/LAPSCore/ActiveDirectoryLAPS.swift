@@ -5,19 +5,22 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-02
+ Updated:   2026-12-10
 
  Purpose:
      Which LAPS attributes to read from an AD computer object, and how to
      turn them into a credential, in the order Windows uses: Windows LAPS
      encrypted, Windows LAPS JSON, then legacy Microsoft LAPS. Expiration
-     comes from the matching *ExpirationTime attribute.
+     comes from the matching *ExpirationTime attribute. Rotate now writes
+     that same attribute, and the computer changes its password itself.
 ===============================================================================
  CHANGELOG
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-02   joshua    New file.
+                        claude
+ 3.0.0     2026-12-10   joshua    expirationAttribute(for:) for Rotate now.
                         claude
 ===============================================================================
 */
@@ -65,5 +68,16 @@ public enum ActiveDirectoryLAPS {
         }
         throw LAPSDecodeError.unsupported(.plaintext, reason:
             "Found the computer, but no LAPS password you can read. It may not use LAPS, or your account isn't allowed to read it.")
+    }
+
+    /// The expiration attribute to set to now so the computer rotates at its next check: the one
+    /// that goes with the password `value(from:)` shows (same order), else, when no password is
+    /// readable (a tech who may reset but not read), whichever expiration is there. Nil: no LAPS.
+    public static func expirationAttribute(for entry: LDAPEntry) -> String? {
+        let windows = "msLAPS-PasswordExpirationTime", legacy = "ms-Mcs-AdmPwdExpirationTime"
+        if entry.bytes("msLAPS-EncryptedPassword") != nil || entry.bytes("msLAPS-Password") != nil { return windows }
+        if entry.bytes("ms-Mcs-AdmPwd") != nil { return legacy }
+        if entry.bytes(windows) != nil { return windows }
+        return entry.bytes(legacy) != nil ? legacy : nil
     }
 }

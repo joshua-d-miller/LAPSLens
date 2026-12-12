@@ -41,22 +41,6 @@ BUNDLE_ID=com.joshua-d-miller.lapslens
 # shellcheck source=lib-ui.sh
 source "$(dirname "$0")/lib-ui.sh"
 
-# type_into <n> <text>: focuses the nth text field (1-based) and types.
-type_into() {
-    ui "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
-        set n to 0
-        repeat with e in (get entire contents of window 1)
-            if role of e is \"AXTextField\" then
-                set n to n + 1
-                if n is $1 then
-                    set value of attribute \"AXFocused\" of e to true
-                    exit repeat
-                end if
-            end if
-        end repeat
-    end tell"
-    ui "tell application \"System Events\" to keystroke \"$2\""
-}
 # press_only <role>: presses the window's one control with that role. SwiftUI
 # exposes the button-styled Phonetic toggle as an unnamed AXCheckBox (no
 # AXTitle or AXDescription), so it's found by role, and only if it's unique.

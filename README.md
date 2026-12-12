@@ -1,12 +1,10 @@
 [![Latest release](https://img.shields.io/github/v/release/joshua-d-miller/LAPSLens?include_prereleases&label=release)](https://github.com/joshua-d-miller/LAPSLens/releases)&nbsp;![Total downloads](https://img.shields.io/github/downloads/joshua-d-miller/LAPSLens/total)&nbsp;![Requires macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-success)&nbsp;![License](https://img.shields.io/github/license/joshua-d-miller/LAPSLens)&nbsp;[![Documentation](https://img.shields.io/badge/docs-joshua--d--miller.com%2FLAPSLens-blue)](https://joshua-d-miller.com/LAPSLens/)
 
-<img src="docs/images/icon.png" alt="LAPSLens icon" width="96" align="right">
-
-# LAPSLens
+# <img src="docs/images/icon.png" alt="" width="40" align="top"> LAPSLens
 
 **Read any LAPS password, wherever your organization stores it.**
 
-LAPSLens (formerly *LAPS for macOS*) is an open-source app for admins and helpdesk techs to look up a local administrator password for a Mac or Windows computer. It reads whatever format the org already uses (Windows LAPS, encrypted Windows LAPS, legacy Microsoft LAPS, or a value pasted from Entra ID, Intune or an MDM console) and needs no infrastructure of its own. **Available now:** Active Directory lookup by computer name, and Decode Pasted Value. **Planned:** Jamf Pro, Entra ID / Intune, other MDMs through a Custom REST source, and decrypting macOSLAPS escrow.
+LAPSLens (formerly *LAPS for macOS*) is an open-source app for admins and helpdesk techs to look up a local administrator password for a Mac or Windows computer. It reads whatever format the org already uses (Windows LAPS, encrypted Windows LAPS, legacy Microsoft LAPS, or a value pasted from Entra ID, Intune or an MDM console) and needs no infrastructure of its own. **Available now:** Active Directory lookup by computer name, Rotate Now for Active Directory, and Decode Pasted Value. **Planned:** Jamf Pro, Entra ID / Intune, other MDMs through a Custom REST source, and decrypting macOSLAPS escrow.
 
 **Guide:** [joshua-d-miller.com/LAPSLens](https://joshua-d-miller.com/LAPSLens/)
 

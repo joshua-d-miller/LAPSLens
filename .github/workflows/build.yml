@@ -437,9 +437,108 @@ jobs:
           path: ${{ runner.temp }}/screenshots
           retention-days: 14
 
+  # Stage 2 of the AD tests: the app on a Mac against the Samba DC, over
+  # Tailscale (GitHub-hosted macOS runners can't run the DC themselves).
+  # ad-dc keeps the DC up until ad-ui ends and takes its result, so re-running
+  # failed jobs restarts both (a new attempt's DC name). Both skip, passing, without the
+  # TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET secrets. After ui-test, so only one
+  # Mac at a time asks for a runner.
+  ad-dc:
+    needs: [build, ui-test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # to see when ad-ui has ended
+    env:
+      HAS_TS: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
+      ADMINPASS: ${{ format('Ci-{0}-Adm!', github.run_id) }}
+      TS_DC: lapslens-dc-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Skip without Tailscale
+        if: env.HAS_TS != 'true'
+        run: 'echo "::notice::AD UI test skipped: no TS_OAUTH_CLIENT_ID secret"'
+      - uses: actions/checkout@v7
+        if: env.HAS_TS == 'true'
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        if: env.HAS_TS == 'true'
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          hostname: ${{ env.TS_DC }}
+          args: --accept-dns=false
+      - name: Provision the domain on the Tailscale address
+        if: env.HAS_TS == 'true'
+        run: |
+          sudo tailscale set --accept-routes=false
+          export DC_HOST_IP=$(tailscale ip -4) DC_HOSTNAME=dc1
+          echo "DC_HOST_IP=$DC_HOST_IP" >> "$GITHUB_ENV"
+          sudo -E bash .github/scripts/samba/provision-dc.sh
+          sudo -E bash .github/scripts/samba/verify-readers.sh
+      - name: Certificate macOS accepts
+        if: env.HAS_TS == 'true'
+        run: sudo -E DC_HOSTNAME=dc1 bash .github/scripts/samba/tailnet-tls.sh
+      - name: Wait for the Mac
+        if: env.HAS_TS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/samba/wait-for-mac.sh
+
+  ad-ui:
+    needs: [build, ui-test]
+    runs-on: macos-26 # a signed-in screen, like ui-test
+    timeout-minutes: 30
+    env:
+      HAS_TS: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
+      TS_DC: lapslens-dc-${{ github.run_id }}-${{ github.run_attempt }}
+      TS_MAC: lapslens-mac-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Skip without Tailscale
+        if: env.HAS_TS != 'true'
+        run: 'echo "::notice::AD UI test skipped: no TS_OAUTH_CLIENT_ID secret"'
+      - uses: actions/checkout@v7
+        if: env.HAS_TS == 'true'
+      - uses: actions/download-artifact@v8
+        if: env.HAS_TS == 'true'
+        with:
+          name: LAPSLens-${{ needs.build.outputs.version }}
+          path: artifact
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        if: env.HAS_TS == 'true'
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          hostname: ${{ env.TS_MAC }}
+          args: --accept-dns=false
+      - name: Wait for the domain controller
+        if: env.HAS_TS == 'true'
+        run: |
+          sudo tailscale set --accept-routes=false
+          # The action can point system DNS at MagicDNS; only dc1 matters, via /etc/hosts.
+          sudo networksetup -setdnsservers Ethernet Empty
+          for i in $(seq 1 60); do
+            ip=$(tailscale ip -4 "$TS_DC" 2>/dev/null || true)
+            [ -n "$ip" ] && curl -fsS -o /dev/null "http://$ip:8000/ca.pem" && break
+            ip=""; sleep 10
+          done
+          [ -n "$ip" ] || { echo "::error::$TS_DC never served its CA (see the ad-dc job)"; exit 1; }
+          echo "Domain controller: $ip"
+          echo "DC_IP=$ip" >> "$GITHUB_ENV"
+      - name: Look up and rotate in the app
+        if: env.HAS_TS == 'true'
+        run: sudo -E bash .github/scripts/ui-ad-test.sh "artifact/dist/${{ needs.build.outputs.pkg }}" "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v7
+        if: always() && env.HAS_TS == 'true'
+        with:
+          name: screenshots-ad-ui
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 14
+
   release:
     # A release is published only when every test job passed.
-    needs: [lint, core-macos, core-linux, build, smoke-test, ui-test]
+    needs: [lint, core-macos, core-linux, build, smoke-test, ui-test, ad-ui]
     permissions:
       contents: write
     if: >-
