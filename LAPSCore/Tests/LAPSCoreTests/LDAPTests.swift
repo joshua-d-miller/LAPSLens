@@ -166,4 +166,35 @@ final class LDAPTests: XCTestCase {
 
         XCTAssertThrowsError(try ActiveDirectoryLAPS.value(from: LDAPEntry(dn: "CN=PC", attributes: [:])))
     }
+
+    func testReplaceRequestBytesAndAccessDenied() async throws {
+        let server = ScriptedLDAPServer([[(0x67, ScriptedLDAPServer.result(0))],
+                                         [(0x67, ScriptedLDAPServer.result(50, "00002098: SecErr"))]])
+        let client = LDAPClient(transport: server)
+        try await client.replace(dn: "CN=A", attribute: "x", with: "1")
+        // RFC 4511: SEQUENCE { id 1, [APPLICATION 6] { object, SEQUENCE OF { SEQUENCE { replace(2), { type, SET { value } } } } } }
+        let sent = await server.requests.first
+        XCTAssertEqual(sent, [0x30, 0x1C, 0x02, 0x01, 0x01, 0x66, 0x17, 0x04, 0x04, 0x43, 0x4E, 0x3D, 0x41,
+                              0x30, 0x0F, 0x30, 0x0D, 0x0A, 0x01, 0x02, 0x30, 0x08, 0x04, 0x01, 0x78,
+                              0x31, 0x03, 0x04, 0x01, 0x31])
+        do {
+            try await client.replace(dn: "CN=A", attribute: "x", with: "1")
+            XCTFail("replace should fail")
+        } catch {
+            XCTAssertEqual(error as? LDAPError, .result(code: 50, message: "00002098: SecErr"))
+            XCTAssertEqual(error.localizedDescription, "Your account doesn't have permission to do that.")
+        }
+    }
+
+    func testExpirationAttributeFollowsTheSchemaInUse() {
+        func attribute(_ names: [String]) -> String? {
+            ActiveDirectoryLAPS.expirationAttribute(for: LDAPEntry(dn: "CN=PC", attributes:
+                Dictionary(uniqueKeysWithValues: names.map { ($0.lowercased(), [[UInt8(0x31)]]) })))
+        }
+        XCTAssertEqual(attribute(["msLAPS-EncryptedPassword", "ms-Mcs-AdmPwd"]), "msLAPS-PasswordExpirationTime")
+        XCTAssertEqual(attribute(["msLAPS-Password"]), "msLAPS-PasswordExpirationTime")
+        XCTAssertEqual(attribute(["ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime"]), "ms-Mcs-AdmPwdExpirationTime")
+        XCTAssertEqual(attribute(["ms-Mcs-AdmPwdExpirationTime"]), "ms-Mcs-AdmPwdExpirationTime") // may reset, can't read
+        XCTAssertNil(attribute([]))
+    }
 }

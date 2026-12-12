@@ -5,19 +5,22 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-02
+ Updated:   2026-12-10
 
  Purpose:
      Which LAPS attributes to read from an AD computer object, and how to
      turn them into a credential, in the order Windows uses: Windows LAPS
      encrypted, Windows LAPS JSON, then legacy Microsoft LAPS. Expiration
-     comes from the matching *ExpirationTime attribute.
+     comes from the matching *ExpirationTime attribute. Rotate now writes
+     that same attribute, and the computer changes its password itself.
 ===============================================================================
  CHANGELOG
 ===============================================================================
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-02   joshua    New file.
+                        claude
+ 3.0.0     2026-12-10   joshua    expirationAttribute(for:) for Rotate now.
                         claude
 ===============================================================================
 */
@@ -65,5 +68,15 @@ public enum ActiveDirectoryLAPS {
         }
         throw LAPSDecodeError.unsupported(.plaintext, reason:
             "Found the computer, but no LAPS password you can read. It may not use LAPS, or your account isn't allowed to read it.")
+    }
+
+    /// The expiration attribute to set to now so the computer rotates at its next check:
+    /// Windows LAPS's if the entry has any Windows LAPS value, else legacy LAPS's, else nil.
+    /// The expiration alone counts, so a tech who may reset but not read can still rotate.
+    public static func expirationAttribute(for entry: LDAPEntry) -> String? {
+        let windows = ["msLAPS-EncryptedPassword", "msLAPS-Password", "msLAPS-PasswordExpirationTime"]
+        if windows.contains(where: { entry.bytes($0) != nil }) { return "msLAPS-PasswordExpirationTime" }
+        let legacy = ["ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime"]
+        return legacy.contains(where: { entry.bytes($0) != nil }) ? "ms-Mcs-AdmPwdExpirationTime" : nil
     }
 }

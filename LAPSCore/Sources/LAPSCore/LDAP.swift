@@ -5,11 +5,12 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-02
+ Updated:   2026-12-10
 
  Purpose:
-     A small LDAP v3 client ([RFC 4511]) for reading LAPS attributes from
-     Active Directory: simple bind, RootDSE, and a computer search. Filters
+     A small LDAP v3 client ([RFC 4511]) for LAPS in Active Directory:
+     simple bind, RootDSE, a computer search, and replacing one attribute
+     (the expiration, to make the computer rotate its password). Filters
      are encoded as BER data, never built from strings, so a computer name
      can't inject filter syntax. The transport (TLS on the Mac, plain TCP
      in the Samba integration test) is passed in.
@@ -19,6 +20,8 @@
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-02   joshua    New file.
+                        claude
+ 3.0.0     2026-12-10   joshua    Replace one attribute (Rotate now).
                         claude
 ===============================================================================
 */
@@ -62,6 +65,7 @@ public enum LDAPError: LocalizedError, Equatable {
         switch self {
         case .result(49, _): "The user name or password is wrong."
         case .result(8, _): "The domain controller requires an encrypted connection (LDAPS)."
+        case .result(50, _): "Your account doesn't have permission to do that."
         case .result(let code, let message): "The domain controller returned LDAP error \(code)\(message.isEmpty ? "" : ": \(message)")."
         case .protocolError(let reason): reason
         }
@@ -72,8 +76,8 @@ public enum LDAPError: LocalizedError, Equatable {
 // ---------- //
 // | Client | //
 // ---------- //
-// Bind, read the domain's base DN, find one computer. One request at a time //
-// on one connection.                                                        //
+// Bind, read the domain's base DN, find one computer, replace one          //
+// attribute. One request at a time on one connection.                       //
 /// An LDAP v3 session over `transport`.
 public final class LDAPClient {
     private let transport: LDAPTransport
@@ -108,6 +112,14 @@ public final class LDAPClient {
         guard !short.isEmpty else { return nil }
         let filter = BER.tlv(0xA0, BER.equality("objectClass", "computer") + BER.equality("sAMAccountName", short + "$"))
         return try await search(base: base, scope: 2, filter: filter, attributes: attributes).first
+    }
+
+    /// Replaces every value of `attribute` on `dn` with `value`.
+    public func replace(dn: String, attribute: String, with value: String) async throws {
+        // ModifyRequest: object, changes { change { operation replace(2), { type, vals { value } } } }
+        let change = BER.enumerated(2) + BER.tlv(0x30, BER.octets(Array(attribute.utf8)) + BER.tlv(0x31, BER.octets(Array(value.utf8))))
+        let reply = try await exchange(BER.tlv(0x66, BER.octets(Array(dn.utf8)) + BER.tlv(0x30, BER.tlv(0x30, change))))
+        try Self.checkResult(reply.first, expecting: 0x67)
     }
 
     /// Unbind (best effort; the caller closes the connection).

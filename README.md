@@ -6,7 +6,7 @@
 
 **Read any LAPS password, wherever your organization stores it.**
 
-LAPSLens (formerly *LAPS for macOS*) is an open-source app for admins and helpdesk techs to look up a local administrator password for a Mac or Windows computer. It reads whatever format the org already uses (Windows LAPS, encrypted Windows LAPS, legacy Microsoft LAPS, or a value pasted from Entra ID, Intune or an MDM console) and needs no infrastructure of its own. **Available now:** Active Directory lookup by computer name, and Decode Pasted Value. **Planned:** Jamf Pro, Entra ID / Intune, other MDMs through a Custom REST source, and decrypting macOSLAPS escrow.
+LAPSLens (formerly *LAPS for macOS*) is an open-source app for admins and helpdesk techs to look up a local administrator password for a Mac or Windows computer. It reads whatever format the org already uses (Windows LAPS, encrypted Windows LAPS, legacy Microsoft LAPS, or a value pasted from Entra ID, Intune or an MDM console) and needs no infrastructure of its own. **Available now:** Active Directory lookup by computer name, Rotate Now for Active Directory, and Decode Pasted Value. **Planned:** Jamf Pro, Entra ID / Intune, other MDMs through a Custom REST source, and decrypting macOSLAPS escrow.
 
 **Guide:** [joshua-d-miller.com/LAPSLens](https://joshua-d-miller.com/LAPSLens/)
 

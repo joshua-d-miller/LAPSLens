@@ -33,7 +33,8 @@ Script-based LAPS (macOSLAPS, LAPSforMac and others) writes to whatever the org 
    - **Two-step lookup:** search by serial number or name → internal ID → password URL. Every vendor above needs it.
    - **Query parameters** (`show_secrets=true`) and **POST bodies** (Mosyle-style APIs).
    - **JSON path** to the password, plus optional paths for account name, set date, rotation date and **"rotates after viewing"**.
-   - **"Rotate now"** as an optional second call (WS1, SimpleMDM, Fleet, Addigy, Jamf).
+   - **"Rotate now"** as an optional second call (WS1, SimpleMDM, Fleet, Addigy). **Not Jamf:** its only on-demand write, `PUT /api/v2/local-admin-password/{clientManagementId}/set-password`, sets a password LAPSLens would have to make; revealing already schedules Jamf's own rotation, so LAPSLens relies on that (decided Dec 2026).
+   - **macOSLAPS reporting to a Jamf extension attribute (later):** Jamf can't tell the Mac to rotate. One idea: LAPSLens writes a text extension attribute (e.g. `LAPS Rotate Requested`), a smart group on it scopes a policy that runs `macOSLAPS -resetPassword` then `jamf recon`. Open question: who clears the flag, since the Mac shouldn't hold API credentials.
 2. **Side-effect warnings:** a preset can declare `rotatesAfterView` (WS1 about 8 h, Iru and Hexnode configurable, Jamf configurable). LAPSLens then shows "Revealing this schedules a password rotation" and only calls the API when the tech clicks **Reveal**, never in the background.
 3. **Least privilege:** each preset documents its minimum role (Jamf "View Local Admin Password", Iru "View Local Admin Password (LAPS)", SimpleMDM secrets permission, Fleet's API-user limitation). This gets folded into `docs/PERMISSIONS.md`.
 4. **Intune macOS:** keep it out of the Entra source until a test tenant settles which beta call (if any) returns the password.

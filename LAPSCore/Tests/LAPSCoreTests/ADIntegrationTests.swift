@@ -135,6 +135,27 @@ final class ADIntegrationTests: XCTestCase {
         }
     }
 
+    func testHelpdeskCanRotateAndOrdinaryUserCannot() async throws {
+        let (ldap, base) = try await client("helpdesk@laps.test", "Help-Desk-7781!")
+        let found = try await ldap.findComputer(named: "WINTEST01", base: base, attributes: ActiveDirectoryLAPS.attributes)
+        let win = try XCTUnwrap(found)
+        let attribute = try XCTUnwrap(ActiveDirectoryLAPS.expirationAttribute(for: win))
+        XCTAssertEqual(attribute, "msLAPS-PasswordExpirationTime")
+        let now = String(try XCTUnwrap(WindowsFileTime.fileTime(from: Date())))
+        try await ldap.replace(dn: win.dn, attribute: attribute, with: now)
+        let after = try await ldap.findComputer(named: "WINTEST01", base: base, attributes: ActiveDirectoryLAPS.attributes)
+        XCTAssertEqual(after?.string(attribute), now)
+        await ldap.unbind()
+
+        let (plain, _) = try await client("plainuser@laps.test", "Plain-User-5521!")
+        do {
+            try await plain.replace(dn: win.dn, attribute: attribute, with: "0")
+            XCTFail("an ordinary user must not reset LAPS")
+        } catch {
+            guard case .result(50, _)? = error as? LDAPError else { return XCTFail("\(error)") }
+        }
+    }
+
     func testOrdinaryUserCannotReadPasswords() async throws {
         let (ldap, base) = try await client("plainuser@laps.test", "Plain-User-5521!")
         let entry = try await ldap.findComputer(named: "MACTEST01", base: base, attributes: ActiveDirectoryLAPS.attributes)

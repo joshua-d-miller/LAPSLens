@@ -35,6 +35,23 @@ Give a group read access, scoped to the OUs its members support, and put techs i
 
 Without read access, the lookup finds the computer but says *"no LAPS password you can read"*. AD doesn't tell anyone whether the attribute is empty or hidden from them.
 
+To let the group use **Rotate Now**, also grant reset:
+
+| LAPS | Grant reset with |
+|---|---|
+| Windows LAPS (plain or encrypted) | `Set-LapsADResetPasswordPermission -Identity "OU=Workstations,DC=corp,DC=example,DC=com" -AllowedPrincipals "CORP\LAPS Readers"` |
+| Legacy Microsoft LAPS | `Set-AdmPwdResetPasswordPermission -OrgUnit "Workstations" -AllowedPrincipals "CORP\LAPS Readers"` |
+
+## Rotate Now
+
+After a lookup, **Rotate Now…** asks the computer for a new password. LAPSLens never writes a password: it sets the expiration (`msLAPS-PasswordExpirationTime`, or `ms-Mcs-AdmPwdExpirationTime` for legacy LAPS) to now, and the computer makes and stores a new password at its next LAPS check:
+
+- **Windows LAPS:** at its next policy processing (hourly by default), or at once with `Invoke-LapsPolicyProcessing` on the computer.
+- **Legacy Microsoft LAPS:** at its next Group Policy refresh, or at once with `gpupdate`.
+- **macOSLAPS on a bound Mac:** the next time macOSLAPS runs.
+
+Until then the old password still works. Look the computer up again later to see the new one. Without reset rights, LAPSLens says *"Your account doesn't have permission to do that."*
+
 ## Network
 
 | To the DC | For |
