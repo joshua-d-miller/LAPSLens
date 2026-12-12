@@ -150,7 +150,11 @@ A generic REST source configured entirely by profile/settings, so Iru, Mosyle, W
 - Search by computer name or serial across all configured sources; result shows source, format, account, password (large type, groups), phonetic readout, set/expiry date, and pending password during a macOSLAPS hand-over.
 - Copy with clipboard auto-clear; optional "rotate now" where the source supports it (AD expiration, Jamf, Intune/Entra rotate actions — verify each).
 - Local history of lookups (who/when/which Mac/which source) — never passwords.
-- Optional CLI (`lapslens get <name>`) for scripted helpdesk workflows.
+- Optional CLI (`lapslens get <name>`) for scripted helpdesk workflows. **To think about, not planned** (Dec 2026); waiting on [#11](https://github.com/joshua-d-miller/LAPSLens/issues/11) for how Remote Desktop Manager on macOS would call it.
+  - Possible in the App Store build: the app's own binary answering with arguments, sandboxed. The App Store build can't put `lapslens` on the PATH (the user links it) or call `op`/`bw`; the `.pkg` can link it.
+  - Grants no new access (the caller's AD rights; `ldapsearch` and `Get-LapsADPassword` already exist). The only new capability: decrypting encrypted Windows LAPS on a Mac.
+  - Concerns: a password on stdout escapes the app's protections (capture shield, clipboard auto-clear, auto-hide) into scripts, logs and scrollback; and a silent Kerberos sign-in would let anything running as the user fetch passwords. Never sign in silently.
+  - Open question: can RDM (or similar tools) take the password some way other than stdout (a keychain item it reads, its own credential entry, a pipe), so it is never displayed?
 
 ## Relationship to macOSLAPS 4.0
 - macOSLAPS.app keeps **Reveal** (device mode), **Status**, and **Decrypt escrow** for 4.0. Revisit moving admin decrypt here only if 3.0 ships.
