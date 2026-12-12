@@ -155,6 +155,7 @@ A generic REST source configured entirely by profile/settings, so Iru, Mosyle, W
   - Grants no new access (the caller's AD rights; `ldapsearch` and `Get-LapsADPassword` already exist). The only new capability: decrypting encrypted Windows LAPS on a Mac.
   - Concerns: a password on stdout escapes the app's protections (capture shield, clipboard auto-clear, auto-hide) into scripts, logs and scrollback; and a silent Kerberos sign-in would let anything running as the user fetch passwords. Never sign in silently.
   - Open question: can RDM (or similar tools) take the password some way other than stdout (a keychain item it reads, its own credential entry, a pipe), so it is never displayed?
+  - Found (Dec 2026, from search results; docs.devolutions.net itself wasn't reachable): RDM's **Custom Credential** entry runs a PowerShell script (stored in the entry, or an external one) and returns the username and password to RDM through its result object, so RDM uses the password without showing it. A CLI would then talk only to that script (e.g. `lapslens get SERVER01 --json`). Unconfirmed: whether Custom Credential works in RDM for macOS, where Devolutions marks several PowerShell options unsupported.
 
 ## Relationship to macOSLAPS 4.0
 - macOSLAPS.app keeps **Reveal** (device mode), **Status**, and **Decrypt escrow** for 4.0. Revisit moving admin decrypt here only if 3.0 ships.
