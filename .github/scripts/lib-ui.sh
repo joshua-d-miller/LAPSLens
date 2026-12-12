@@ -151,31 +151,40 @@ type_into() {
     end tell"
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
-# press_named <name>: presses the window's button (sheets included) whose
-# AXTitle or AXDescription is exactly <name>. (System Events' "description"
-# is the role description, "button", for SwiftUI buttons: read the attributes.)
+# press_named <name>: presses the app's button, in any window or sheet, whose
+# AXIdentifier, AXTitle or AXDescription is exactly <name>. If there's none,
+# lists every button's attributes. (System Events' own "description" is the
+# role description, "button", for SwiftUI buttons: read the attributes.)
 press_named() {
     local found
     found=$(as_gui osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
-        repeat with e in (get entire contents of window 1)
-            try
-                if role of e is \"AXButton\" then
-                    set t to \"\"
-                    set d to \"\"
-                    try
-                        set t to (value of attribute \"AXTitle\" of e as text)
-                    end try
-                    try
-                        set d to (value of attribute \"AXDescription\" of e as text)
-                    end try
-                    if t is \"$1\" or d is \"$1\" then
-                        perform action \"AXPress\" of e
-                        return \"yes\"
+        set seen to \"\"
+        repeat with w in windows
+            repeat with e in (get entire contents of w)
+                try
+                    if role of e is \"AXButton\" then
+                        set t to \"\"
+                        set d to \"\"
+                        set i to \"\"
+                        try
+                            set t to (value of attribute \"AXTitle\" of e as text)
+                        end try
+                        try
+                            set d to (value of attribute \"AXDescription\" of e as text)
+                        end try
+                        try
+                            set i to (value of attribute \"AXIdentifier\" of e as text)
+                        end try
+                        if i is \"$1\" or t is \"$1\" or d is \"$1\" then
+                            perform action \"AXPress\" of e
+                            return \"yes\"
+                        end if
+                        set seen to seen & \"    button title=\" & t & \" description=\" & d & \" identifier=\" & i & \" enabled=\" & ((enabled of e) as text) & linefeed
                     end if
-                end if
-            end try
+                end try
+            end repeat
         end repeat
-        return \"no\"
+        return seen
     end tell" 2>&1)
-    [ "$found" = "yes" ] || fail "no button named '$1' ($found)"
+    [ "$found" = "yes" ] || { fail "no button named '$1'"; echo "$found"; }
 }

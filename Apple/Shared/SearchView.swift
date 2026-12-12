@@ -143,6 +143,7 @@ struct SearchView: View {
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                     Button("Look Up") { Task { await model.lookUp() } }
+                        .accessibilityIdentifier("lookUp") // for UI tests; not read aloud
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(!model.canSearch)
@@ -181,11 +182,13 @@ struct SearchView: View {
                         .id(credential.password + credential.format.rawValue)
                     HStack {
                         Button("Rotate Now…") { confirmRotate = true }
+                            .accessibilityIdentifier("rotateNow")
                             .disabled(model.isRotating || model.isSearching)
                         if model.isRotating { ProgressView().controlSize(.small) }
                     }
                     .confirmationDialog("Rotate the password for \(model.resultComputer)?", isPresented: $confirmRotate) {
                         Button("Rotate Now") { Task { await model.rotate() } }
+                            .accessibilityIdentifier("confirmRotate")
                     } message: {
                         Text("LAPSLens sets the password's expiration to now in Active Directory. The computer then makes a new password at its next LAPS policy check, and this one stops working. Your account needs permission to reset LAPS passwords.")
                     }

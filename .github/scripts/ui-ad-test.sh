@@ -91,7 +91,7 @@ ui "tell application id \"$BUNDLE_ID\" to activate"
 type_into 1 "MACTEST01"
 type_into 3 "$HELPDESK"
 type_into 4 "$HELPDESK_PASS"
-press_named "Look Up"
+press_named lookUp
 if wait_for 30 ax_has "Rotate Now…"; then
     pass "MACTEST01 looked up over LDAPS with the DC's certificate checked"
 else
@@ -107,7 +107,7 @@ shot 01-looked-up
 ### -------------- ###
 ### The confirmation first; only its Rotate Now writes to AD.              ###
 started=$(date +%s)
-press_named "Rotate Now…"
+press_named rotateNow
 # The title or the message, whichever macOS shows in the sheet.
 confirm_shown() { ax_has "Rotate the password for MACTEST01?" || ax_has "sets the password's expiration to now"; }
 if wait_for 10 confirm_shown; then
@@ -117,7 +117,7 @@ else
     fail "no confirmation"; ax_dump | sed 's/^/    /' | head -60
 fi
 shot 02-confirm
-press_named "Rotate Now"
+press_named confirmRotate
 if wait_for 30 ax_has "Rotation requested."; then
     pass "app reports the rotation"
 else
