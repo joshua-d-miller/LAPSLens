@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-11
- Updated:   2026-12-11
+ Updated:   2026-12-22
 
  Purpose:
      Drives the installed app against the stage-2 Samba DC over Tailscale,
@@ -25,6 +25,8 @@
  Version   Date         Author    Description
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-11   joshua    New file.
+                        claude
+ 3.0.0     2026-12-22   joshua    Sample the app when no confirmation shows.
                         claude
 ===============================================================================
 HEADER
@@ -118,6 +120,8 @@ if wait_for 10 confirm_shown; then
     [ "$(expiration)" = "$before" ] && pass "nothing written before confirming" || fail "AD changed before confirming"
 else
     fail "no confirmation"; ax_dump | sed 's/^/    /' | head -60
+    # If the app has stopped responding, where its main thread is stuck.
+    sample "$(app_pid)" 3 -file "$TOOLS/sample.txt" >/dev/null 2>&1; head -120 "$TOOLS/sample.txt"
 fi
 shot 02-confirm
 press_named confirmRotate
