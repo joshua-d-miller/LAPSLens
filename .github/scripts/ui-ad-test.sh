@@ -26,8 +26,8 @@
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-11   joshua    New file.
                         claude
- 3.0.0     2026-12-22   joshua    Sample the app when no confirmation shows.
-                        claude
+ 3.0.0     2026-12-22   joshua    Longer waits for slow Intel runners;
+                        claude    sample the app when no confirmation shows.
 ===============================================================================
 HEADER
 
@@ -95,7 +95,7 @@ type_into 3 "$HELPDESK"
 type_into 4 "$HELPDESK_PASS"
 press_named lookUp
 # Buttons expose no text (hence the identifiers), so wait for the result's label.
-if wait_for 30 ax_has "MACTEST01 · Active Directory"; then
+if wait_for 60 ax_has "MACTEST01 · Active Directory"; then
     pass "MACTEST01 looked up over LDAPS with the DC's certificate checked"
 else
     fail "lookup didn't show a result"
@@ -114,8 +114,9 @@ shot 01-looked-up
 started=$(date +%s)
 press_named rotateNow
 # The title or the message, whichever macOS shows in the sheet.
-confirm_shown() { ax_has "Rotate the password for MACTEST01?" || ax_has "sets the password's expiration to now"; }
-if wait_for 10 confirm_shown; then
+confirm_shown() { ax_dump | grep -qE "Rotate the password for MACTEST01\?|sets the password's expiration to now"; }
+# Long: a fresh Intel runner can take most of a minute to draw the sheet's icon and list the window.
+if wait_for 120 confirm_shown; then
     pass "Rotate Now… asks first"
     [ "$(expiration)" = "$before" ] && pass "nothing written before confirming" || fail "AD changed before confirming"
 else
@@ -125,7 +126,7 @@ else
 fi
 shot 02-confirm
 press_named confirmRotate
-if wait_for 30 ax_has "Rotation requested."; then
+if wait_for 60 ax_has "Rotation requested."; then
     pass "app reports the rotation"
 else
     fail "no rotation message"; ax_dump | grep -iE "rotat|couldn" | sed 's/^/    /'
