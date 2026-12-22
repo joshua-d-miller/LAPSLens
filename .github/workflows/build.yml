@@ -451,10 +451,9 @@ jobs:
   # Tailscale (GitHub-hosted macOS runners can't run the DC themselves).
   # ad-dc keeps the DC up until ad-ui ends and takes its result, so re-running
   # failed jobs restarts both (a new attempt's DC name). Both skip, passing, without the
-  # TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET secrets. After ui-test, so only one
-  # Mac at a time asks for a runner.
+  # TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET secrets.
   ad-dc:
-    needs: [build, ui-test]
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -496,7 +495,7 @@ jobs:
         run: bash .github/scripts/samba/wait-for-mac.sh
 
   ad-ui:
-    needs: [build, ui-test]
+    needs: build
     runs-on: macos-26-intel # a signed-in screen, like ui-test
     timeout-minutes: 30
     env:
