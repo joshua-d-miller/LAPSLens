@@ -496,7 +496,9 @@ jobs:
 
   ad-ui:
     needs: build
-    runs-on: macos-26-intel # a signed-in screen, like ui-test
+    # A signed-in screen, like ui-test. Not Intel: macOS's icon service can hang
+    # there for minutes, freezing the app as it opens the rotation confirmation.
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       HAS_TS: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
