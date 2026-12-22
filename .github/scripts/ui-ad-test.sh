@@ -27,7 +27,7 @@
  3.0.0     2026-12-11   joshua    New file.
                         claude
  3.0.0     2026-12-22   joshua    Longer waits for slow Intel runners;
-                        claude    sample the app when Rotate Now is slow.
+                        claude    wake the icon service first.
 ===============================================================================
 HEADER
 
@@ -86,6 +86,12 @@ as_gui killall cfprefsd 2>/dev/null || true
 ### | Look up | ###
 ### ----------- ###
 ### Fields in order: computer name, domain controller, user, password.     ###
+# macOS's icon service can take up to 2 minutes to answer its first request on
+# a fresh Intel runner, and the confirmation's NSAlert blocks the app on it.
+warming=$SECONDS
+as_gui osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSWorkspace.sharedWorkspace.iconForFile('$APP').TIFFRepresentation.length" >/dev/null \
+    || echo "::warning::couldn't load an icon ahead of the test"
+echo "  icon service answered in $((SECONDS - warming)) s"
 as_gui open -a "$APP"
 wait_for 20 has_window && pass "window on screen" || fail "no window"
 wait_for 10 ax_has "Look up a computer" || fail "search window missing"
@@ -115,21 +121,14 @@ started=$(date +%s)
 press_named rotateNow
 # The title or the message, whichever macOS shows in the sheet.
 confirm_shown() { ax_dump | grep -qE "Rotate the password for MACTEST01\?|sets the password's expiration to now"; }
-# Long: on Intel runners the app has gone up to 2 minutes without answering
-# here. The sample, taken meanwhile, shows where its main thread is.
 asked=$SECONDS
-(sleep 10; sample "$(app_pid)" 3 -file "$TOOLS/sample.txt" >/dev/null 2>&1) &
-sampler=$!
 if wait_for 120 confirm_shown; then
     pass "Rotate Now… asks first"
     [ "$(expiration)" = "$before" ] && pass "nothing written before confirming" || fail "AD changed before confirming"
 else
     fail "no confirmation"; ax_dump | sed 's/^/    /' | head -60
 fi
-if [ $((SECONDS - asked)) -gt 25 ]; then
-    echo "::warning::the confirmation took $((SECONDS - asked)) s"
-    wait "$sampler"; head -150 "$TOOLS/sample.txt"
-fi
+echo "  confirmation step took $((SECONDS - asked)) s"
 shot 02-confirm
 press_named confirmRotate
 if wait_for 60 ax_has "Rotation requested."; then
