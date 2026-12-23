@@ -498,7 +498,8 @@ jobs:
     needs: build
     # A signed-in screen, like ui-test. Not Intel: macOS's icon service can hang
     # there for minutes, freezing the app as it opens the rotation confirmation.
-    runs-on: macos-26
+    # The newest macOS; macos-26 (Apple silicon) runners are the hardest to get.
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
       HAS_TS: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
