@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-11
- Updated:   2026-12-11
+ Updated:   2026-12-22
 
  Purpose:
      Drives the installed app against the stage-2 Samba DC over Tailscale,
@@ -26,6 +26,8 @@
  -------   ----------   -------   --------------------------------------------
  3.0.0     2026-12-11   joshua    New file.
                         claude
+ 3.0.0     2026-12-22   joshua    Longer waits for slow Intel runners;
+                        claude    sample the app when Rotate Now is slow.
 ===============================================================================
 HEADER
 
@@ -93,7 +95,7 @@ type_into 3 "$HELPDESK"
 type_into 4 "$HELPDESK_PASS"
 press_named lookUp
 # Buttons expose no text (hence the identifiers), so wait for the result's label.
-if wait_for 30 ax_has "MACTEST01 · Active Directory"; then
+if wait_for 60 ax_has "MACTEST01 · Active Directory"; then
     pass "MACTEST01 looked up over LDAPS with the DC's certificate checked"
 else
     fail "lookup didn't show a result"
@@ -112,16 +114,25 @@ shot 01-looked-up
 started=$(date +%s)
 press_named rotateNow
 # The title or the message, whichever macOS shows in the sheet.
-confirm_shown() { ax_has "Rotate the password for MACTEST01?" || ax_has "sets the password's expiration to now"; }
-if wait_for 10 confirm_shown; then
+confirm_shown() { ax_dump | grep -qE "Rotate the password for MACTEST01\?|sets the password's expiration to now"; }
+# Long: on Intel runners the app has gone up to 2 minutes without answering
+# here. The sample, taken meanwhile, shows where its main thread is.
+asked=$SECONDS
+(sleep 10; sample "$(app_pid)" 3 -file "$TOOLS/sample.txt" >/dev/null 2>&1) &
+sampler=$!
+if wait_for 120 confirm_shown; then
     pass "Rotate Now… asks first"
     [ "$(expiration)" = "$before" ] && pass "nothing written before confirming" || fail "AD changed before confirming"
 else
     fail "no confirmation"; ax_dump | sed 's/^/    /' | head -60
 fi
+if [ $((SECONDS - asked)) -gt 25 ]; then
+    echo "::warning::the confirmation took $((SECONDS - asked)) s"
+    wait "$sampler"; head -150 "$TOOLS/sample.txt"
+fi
 shot 02-confirm
 press_named confirmRotate
-if wait_for 30 ax_has "Rotation requested."; then
+if wait_for 60 ax_has "Rotation requested."; then
     pass "app reports the rotation"
 else
     fail "no rotation message"; ax_dump | grep -iE "rotat|couldn" | sed 's/^/    /'

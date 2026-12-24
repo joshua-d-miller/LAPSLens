@@ -10,7 +10,7 @@
 
  Purpose:
      Drives LAPSLens the way a tech uses it, on a runner with a signed-in
-     screen (macOS 26 and 27), with the same helpers as macOSLAPS's
+     screen (macOS 15, 26 and 27), with the same helpers as macOSLAPS's
      screenshots.sh. A managed preference (as an MDM profile would set)
      shortens the clipboard timer to 5 s. It pastes a Windows LAPS value
      and checks the decoded account, format and password (through the

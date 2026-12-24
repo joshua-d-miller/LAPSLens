@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-11
+ Updated:   2026-12-22
 
  Purpose:
      Helpers shared by ui-test.sh and docs-screenshots.sh, sourced after
@@ -23,6 +23,8 @@
                         claude
  3.0.0     2026-12-11   joshua    type_into (from docs-screenshots.sh) and
                         claude    press_named, for the AD UI test.
+ 3.0.0     2026-12-22   joshua    type_into waits for the focus.
+                        claude
 ===============================================================================
 HEADER
 GUI_USER=$(stat -f %Su /dev/console)
@@ -135,7 +137,8 @@ shot_window() {
     [ -s "$OUT/$1.png" ] && echo "captured $1" || fail "no image for $1"
 }
 
-# type_into <n> <text>: focuses the nth text field (1-based) and types.
+# type_into <n> <text>: focuses the nth text field (1-based) and types, once
+# the field has the focus (on a slow Mac the keys can beat it to the old field).
 type_into() {
     ui "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
         set n to 0
@@ -143,12 +146,16 @@ type_into() {
             if role of e is \"AXTextField\" then
                 set n to n + 1
                 if n is $1 then
-                    set value of attribute \"AXFocused\" of e to true
-                    exit repeat
+                    repeat 50 times
+                        set value of attribute \"AXFocused\" of e to true
+                        delay 0.2
+                        if value of attribute \"AXFocused\" of e is true then return
+                    end repeat
                 end if
             end if
         end repeat
-    end tell"
+        error \"text field $1 never got the focus\"
+    end tell" || { fail "couldn't type into text field $1"; return 1; }
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
 # press_named <name>: presses the app's button, in any window or sheet, whose
