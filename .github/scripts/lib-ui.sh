@@ -169,6 +169,7 @@ type_into() {
                 on error why
                     set seen to seen & \" [\" & why & \"]\"
                 end try
+                if n is $1 then exit repeat -- found: retry it, not another window's
             end repeat
             delay 0.5
         end repeat

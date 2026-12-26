@@ -232,9 +232,11 @@ jobs:
               || { echo "::error::Could not import the $([ $p12 = app ] && echo Application || echo Installer) .p12: wrong P12_PASSWORD, or exported with an encryption macOS can't read (re-export as TripleDES-SHA1)"; exit 1; }
           done
           rm -f "$RUNNER_TEMP"/*.p12
+          # Apple's servers sometimes can't be reached for a while; try again before giving up.
+          retry() { for n in 1 2 3 4 5; do "$@" && return 0; echo "::warning::$1 failed (try $n of 5); retrying in 30 s"; sleep 30; done; return 1; }
           # The .p12 files may hold only the leaf certificates, so add Apple's
           # Developer ID G2 intermediate to complete the chain.
-          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          retry curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
           security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KC" || true
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" > /dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
@@ -242,8 +244,6 @@ jobs:
           INST_ID=$(security find-identity -v "$KC" | awk -F'"' '/Developer ID Installer/{print $2; exit}')
           [ -n "$APP_ID" ] || { echo "::error::No 'Developer ID Application' identity in DEVID_APP_P12 (is it the right certificate, with its private key?)"; exit 1; }
           [ -n "$INST_ID" ] || { echo "::error::No 'Developer ID Installer' identity in DEVID_INSTALLER_P12 (is it the right certificate, with its private key?)"; exit 1; }
-          # Apple's timestamp server sometimes fails for a while; try again before giving up.
-          retry() { for n in 1 2 3 4 5; do "$@" && return 0; echo "::warning::$1 failed (try $n of 5); retrying in 30 s"; sleep 30; done; return 1; }
           retry codesign --force --timestamp --options runtime --entitlements "$ENT" --sign "$APP_ID" "$APP"
           codesign --verify --strict --deep --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | grep -E '^Identifier|^TeamIdentifier'
