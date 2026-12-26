@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-22
+ Updated:   2026-12-26
 
  Purpose:
      Helpers shared by ui-test.sh and docs-screenshots.sh, sourced after
@@ -25,6 +25,8 @@
                         claude    press_named, for the AD UI test.
  3.0.0     2026-12-22   joshua    type_into waits for the focus.
                         claude
+ 3.0.0     2026-12-26   joshua    type_into gives each try time to land and
+                        claude    says what had the focus when it fails.
 ===============================================================================
 HEADER
 GUI_USER=$(stat -f %Su /dev/console)
@@ -146,15 +148,23 @@ type_into() {
             if role of e is \"AXTextField\" then
                 set n to n + 1
                 if n is $1 then
-                    repeat 50 times
+                    repeat 10 times
+                        set frontmost to true
                         set value of attribute \"AXFocused\" of e to true
-                        delay 0.2
-                        if value of attribute \"AXFocused\" of e is true then return
+                        repeat 10 times
+                            delay 0.2
+                            if value of attribute \"AXFocused\" of e is true then return
+                        end repeat
                     end repeat
                 end if
             end if
         end repeat
-        error \"text field $1 never got the focus\"
+        set holder to \"nothing\"
+        try
+            set f to value of attribute \"AXFocusedUIElement\"
+            set holder to (role of f) & \" \" & (description of f)
+        end try
+        error \"text field $1 never got the focus; app in front: \" & frontmost & \", focus on: \" & holder
     end tell" || { fail "couldn't type into text field $1"; return 1; }
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
