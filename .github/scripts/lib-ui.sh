@@ -6,7 +6,7 @@
  Version:   3.0.0
  Author:    Joshua D. Miller, Claude
  Created:   2026-12-02
- Updated:   2026-12-22
+ Updated:   2026-12-26
 
  Purpose:
      Helpers shared by ui-test.sh and docs-screenshots.sh, sourced after
@@ -25,6 +25,8 @@
                         claude    press_named, for the AD UI test.
  3.0.0     2026-12-22   joshua    type_into waits for the focus.
                         claude
+ 3.0.0     2026-12-26   joshua    type_into looks in every window, afresh on
+                        claude    each try, and says what it saw.
 ===============================================================================
 HEADER
 GUI_USER=$(stat -f %Su /dev/console)
@@ -139,22 +141,39 @@ shot_window() {
 
 # type_into <n> <text>: focuses the nth text field (1-based) and types, once
 # the field has the focus (on a slow Mac the keys can beat it to the old field).
+# Looks in every window, afresh on each try: another one, such as a password
+# suggestion, can be window 1 for a moment.
 type_into() {
     ui "tell application \"System Events\" to tell (first process whose unix id is $(app_pid))
-        set n to 0
-        repeat with e in (get entire contents of window 1)
-            if role of e is \"AXTextField\" then
-                set n to n + 1
-                if n is $1 then
-                    repeat 50 times
-                        set value of attribute \"AXFocused\" of e to true
-                        delay 0.2
-                        if value of attribute \"AXFocused\" of e is true then return
+        set seen to \"\"
+        repeat 10 times
+            set seen to \"\"
+            repeat with w in (get windows)
+                set n to 0
+                try
+                    repeat with e in (get entire contents of w)
+                        if role of e is \"AXTextField\" then
+                            set n to n + 1
+                            if n is $1 then
+                                set frontmost to true
+                                set value of attribute \"AXFocused\" of e to true
+                                repeat 10 times
+                                    delay 0.2
+                                    if value of attribute \"AXFocused\" of e is true then return
+                                end repeat
+                                exit repeat
+                            end if
+                        end if
                     end repeat
-                end if
-            end if
+                    set seen to seen & \" [\" & (subrole of w) & \", text fields: \" & n & \"]\"
+                on error why
+                    set seen to seen & \" [\" & why & \"]\"
+                end try
+                if n is $1 then exit repeat -- found: retry it, not another window's
+            end repeat
+            delay 0.5
         end repeat
-        error \"text field $1 never got the focus\"
+        error \"text field $1 never got the focus; windows:\" & seen
     end tell" || { fail "couldn't type into text field $1"; return 1; }
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
