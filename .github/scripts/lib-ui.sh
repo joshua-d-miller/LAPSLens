@@ -162,9 +162,15 @@ type_into() {
         set holder to \"nothing\"
         try
             set f to value of attribute \"AXFocusedUIElement\"
-            set holder to (role of f) & \" \" & (description of f)
+            if f is not missing value then set holder to (role of f) & \" \" & (description of f)
+        on error why
+            set holder to \"unknown (\" & why & \")\"
         end try
-        error \"text field $1 never got the focus; app in front: \" & frontmost & \", focus on: \" & holder
+        set front to \"unknown\"
+        try
+            tell application \"System Events\" to set front to name of first application process whose frontmost is true
+        end try
+        error \"text field $1 never got the focus; app in front: \" & front & \", focus on: \" & holder
     end tell" || { fail "couldn't type into text field $1"; return 1; }
     ui "tell application \"System Events\" to keystroke \"$2\""
 }
